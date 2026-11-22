@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark" data-title="сейчас">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>сейчас — ynubo</title>
+  <meta name="description" content="Чем занят ynubo прямо сейчас.">
+  <meta name="theme-color" content="#1A110E">
+  <link rel="canonical" href="https://ynubo.github.io/now/">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Onest:wght@400;500;700&family=Unbounded:wght@500;600&display=swap" rel="stylesheet">
+  <script>try{var t=localStorage.getItem("theme");if(!t)t=matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light";document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body data-page="now">
+  <main class="page">
+    <h1 class="big display-s em" id="bigTitle">сейчас</h1>
+    <p class="subhead body-l">Короткий срез. Обновляется, когда меняется, а не по расписанию.</p>
+
+    <section class="grp">
+      <div class="item">
+        <span class="ld c-a"><span class="dot on" id="statusDot"></span></span>
+        <span class="txt"><span class="hl" id="statusText">проверяю время</span><span class="sup" id="clock">Киров, UTC+3</span></span>
+      </div>
+      <div class="item">
+        <span class="ld c-b"><svg class="ic"><use href="#i-code"/></svg></span>
+        <span class="txt"><span class="hl">Фронт</span><span class="sup">допиливаю этот сайт и привыкаю к MD3</span></span>
+      </div>
+      <div class="item">
+        <span class="ld c-b"><svg class="ic"><use href="#i-smart_toy"/></svg></span>
+        <span class="txt"><span class="hl">Luma</span><span class="sup">бот на Rust, команды -смс и !дел</span></span>
+      </div>
+      <div class="item">
+        <span class="ld c-c"><svg class="ic"><use href="#i-music"/></svg></span>
+        <span class="txt"><span class="hl">Музыка</span><span class="sup">плейлист в Spotify, ссылка в разделе «ссылки»</span></span>
+      </div>
+    </section>
+
+    <p class="note">Статус «в сети / сплю» считается по кировскому времени: бодрствую с 9:00 до 23:00.</p>
+
+    <svg class="wavy" viewBox="0 0 240 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6 Q 7.5 0, 15 6 T 30 6 T 45 6 T 60 6 T 75 6 T 90 6 T 105 6 T 120 6 T 135 6 T 150 6 T 165 6 T 180 6 T 195 6 T 210 6 T 225 6 T 240 6"/></svg>
+    <footer class="foot"><p class="label-m">обновлено · ноябрь 2026</p></footer>
+  </main>
+  <script src="/js/layout.js"></script>
+  <script src="/js/site.js"></script>
+</body>
+</html>
