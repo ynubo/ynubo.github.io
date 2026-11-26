@@ -14,9 +14,13 @@
     if(meta) meta.content=n==="dark"?"#1A110E":"#FFF8F6";
   }
   applyTheme(html.dataset.theme||"dark");
+  function syncGiscus(){
+    const f=document.querySelector("iframe.giscus-frame");
+    if(f&&f.contentWindow) f.contentWindow.postMessage({giscus:{setConfig:{theme:theme}}}, "https://giscus.app");
+  }
   if(themeBtn) themeBtn.addEventListener("click",()=>{
     const next=theme==="dark"?"light":"dark";
-    const commit=()=>{applyTheme(next);try{localStorage.setItem("theme",next)}catch(e){}};
+    const commit=()=>{applyTheme(next);try{localStorage.setItem("theme",next)}catch(e){}syncGiscus()};
     if(reduce||!document.startViewTransition){commit();return}
     const r=themeBtn.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
     const end=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
@@ -161,15 +165,25 @@
     addEventListener("keydown",e=>{if(e.key==="Escape") closeSheet()});
   }
 
-  const clock=$("#clock"),dot=$("#statusDot"),statusText=$("#statusText");
-  function tick(){
-    if(!clock) return;
-    const now=new Date(Date.now()+new Date().getTimezoneOffset()*60000+3*3600000);
-    const h=now.getHours(),m=String(now.getMinutes()).padStart(2,"0");
-    clock.textContent=String(h).padStart(2,"0")+":"+m+" · Киров";
-    const awake=h>=9&&h<23;
-    if(dot){dot.classList.toggle("on",awake);dot.classList.toggle("sleep",!awake)}
-    if(statusText) statusText.textContent=awake?"в сети":"сплю";
+  /* Гостевая giscus. Пока data-category-id пустой — показываем ссылку на Telegram.
+     Инструкция в README: включить Discussions и вставить category-id. */
+  const giscusBox=$("#giscus");
+  if(giscusBox){
+    const categoryId=(giscusBox.getAttribute("data-category-id")||"").trim();
+    if(categoryId){
+      const note=$("#giscusNote");
+      if(note) note.hidden=true;
+      const s=document.createElement("script");
+      s.src="https://giscus.app/client.js";
+      s.async=true;
+      s.crossOrigin="anonymous";
+      ["repo","repo-id","category","mapping","strict","reactions-enabled","emit-metadata","input-position","lang","loading"].forEach(k=>{
+        const v=giscusBox.getAttribute("data-"+k);
+        if(v!==null) s.setAttribute("data-"+k,v);
+      });
+      s.setAttribute("data-category-id",categoryId);
+      s.setAttribute("data-theme",theme);
+      giscusBox.appendChild(s);
+    }
   }
-  tick();setInterval(tick,30000);
 })();

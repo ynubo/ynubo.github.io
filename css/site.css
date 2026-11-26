@@ -42,7 +42,9 @@
 }
 
 *{box-sizing:border-box}
-html{overflow-x:clip;overscroll-behavior-y:none}
+html{overflow-x:clip;overscroll-behavior-y:none;scroll-behavior:smooth}
+[id]{scroll-margin-top:calc(var(--bar-h) + 12px)}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 body{min-height:100dvh;overflow-x:clip;background:var(--surface);color:var(--on-surface);
   font-family:var(--f-plain);font-size:16px;line-height:1.5;-webkit-font-smoothing:antialiased;
   padding-top:var(--bar-h);padding-bottom:env(safe-area-inset-bottom);margin:0}
@@ -127,6 +129,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;text-a
 .prose p{margin:0}
 .prose a{color:var(--primary);text-decoration:underline;text-underline-offset:3px}
 .note{margin:8px 0 0;padding:14px 16px;border-radius:var(--sh-lg);background:var(--surface-c-high);color:var(--on-surface-variant);font-size:.875rem}
+.note a{color:var(--primary);text-decoration:underline;text-underline-offset:3px}
 
 .code{font-family:var(--f-mono);font-size:.8125rem;line-height:1.55;padding:14px 16px;border-radius:var(--sh-lg);
   background:var(--surface-c-lowest);color:var(--on-surface);overflow:auto;border:1px solid var(--outline-variant)}
@@ -181,6 +184,42 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;text-a
 .sheet-h strong{font-family:var(--f-brand);font-weight:500}
 .sheet a.item{background:transparent;min-height:52px;border-radius:16px}
 .sheet a.item[aria-current="page"]{background:var(--secondary-container);color:var(--on-secondary-container)}
+
+/* ---------- project cards: воздух и карточки в духе jselyx ---------- */
+.project-list{display:grid;gap:12px;padding:0 16px}
+.project{display:grid;gap:12px;padding:20px;border-radius:var(--sh-xl);background:var(--surface-c)}
+.project-top{display:flex;align-items:center;gap:14px;min-width:0}
+.project-top .ld{width:44px;height:44px;border-radius:22px}
+.project h3{margin:0;font-family:var(--f-brand);font-size:1.125rem;font-weight:600;line-height:1.3}
+.project .kind{display:block;margin-top:2px;font-family:var(--f-mono);font-size:.6875rem;letter-spacing:.3px;text-transform:uppercase;color:var(--on-surface-variant)}
+.project p{margin:0;color:var(--on-surface-variant);font-size:.9375rem;line-height:1.55}
+.project .tags{display:flex;flex-wrap:wrap;gap:6px}
+.project .tag{display:inline-flex;align-items:center;min-height:28px;padding:4px 10px;border-radius:8px;
+  background:var(--surface-c-high);color:var(--on-surface);font-family:var(--f-mono);font-size:.6875rem;letter-spacing:.2px}
+.project .actions{display:flex;flex-wrap:wrap;gap:8px}
+.project .code{margin:0}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 18px;
+  border-radius:20px;background:var(--secondary-container);color:var(--on-secondary-container);
+  font-size:.875rem;font-weight:500;line-height:1;transition:border-radius var(--d-spatial-fast) var(--e-spatial-fast)}
+.btn .ic{width:18px;height:18px}
+.btn:active{border-radius:var(--sh-sm)}
+.btn.primary{background:var(--primary);color:var(--on-primary)}
+.btn.tonal{background:var(--surface-c-high);color:var(--on-surface)}
+
+/* ---------- гостевая ---------- */
+.guestbook{padding:0 16px}
+.guestbook .note{margin:0 0 12px}
+.giscus-frame{width:100%;border:0}
+
+/* ---------- мелочи ---------- */
+.ld .dot{width:12px;height:12px}
+.foot .body-m+.label-m{margin-top:6px}
+.subhead+.chips{padding-top:0}
+@media(max-width:420px){
+  .project{padding:18px}
+  .project .actions .btn{flex:1}
+}
 
 @media(prefers-reduced-motion:no-preference){
   ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
