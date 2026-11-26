@@ -62,35 +62,29 @@
 </svg>`;
   document.body.prepend(sprite);
 
-  const bar = document.createElement("header");
-  bar.className = "bar";
-  bar.id = "bar";
-  bar.innerHTML =
-    '<div class="bar-in">' +
-      '<span class="bar-lead">' +
-        '<button class="icon-btn state" id="topBtn" type="button" aria-label="Наверх" tabindex="-1"><svg class="ic" aria-hidden="true"><use href="#i-arrow_back"/></svg></button>' +
-      '</span>' +
-      '<span class="bar-actions">' +
-        '<button class="icon-btn state" id="menuBtn" type="button" aria-label="Меню"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>' +
-        '<button class="icon-btn state" id="themeBtn" type="button" aria-label="Сменить тему"><svg class="ic th-ic th-moon" aria-hidden="true"><use href="#i-dark_mode"/></svg><svg class="ic th-ic th-sun" aria-hidden="true"><use href="#i-light_mode"/></svg></button>' +
-      '</span>' +
-    '</div>' +
-    '<span class="ftitle display-s em" id="ftitle" aria-hidden="true"></span>';
-  bar.querySelector("#ftitle").textContent = title;
+  const mesh = document.createElement("div");
+  mesh.className = "mesh";
+  mesh.setAttribute("aria-hidden", "true");
+  mesh.innerHTML = "<i></i><i></i><i></i><i></i>";
 
-  const sheet = document.createElement("div");
-  sheet.className = "navsheet";
-  sheet.id = "navsheet";
-  sheet.innerHTML =
-    '<div class="sheet" role="dialog" aria-label="Навигация">' +
-      '<div class="sheet-h"><strong>ynubo</strong><button class="icon-btn state" type="button" data-close aria-label="Закрыть"><svg class="ic"><use href="#i-close"/></svg></button></div>' +
+  const header = document.createElement("header");
+  header.className = "header";
+  header.innerHTML =
+    '<a class="brand" href="/">ynubo<span>.</span></a>' +
+    '<nav class="nav" aria-label="Основная навигация">' +
       NAV.map(([id, path, icon, label]) =>
-        '<a class="item state" href="' + href(path) + '"' + (page === id ? ' aria-current="page"' : "") + '>' +
-          '<span class="ld c-c"><svg class="ic"><use href="#' + icon + '"/></svg></span>' +
-          '<span class="txt"><span class="hl">' + label + '</span></span>' +
-          '<svg class="ic tr"><use href="#i-chevron_right"/></svg></a>'
+        '<a href="' + href(path) + '"' + (page === id ? ' aria-current="page"' : "") + '>' + label + '</a>'
       ).join("") +
-    '</div>';
+    '</nav>' +
+    '<button class="icon-button" id="themeBtn" type="button" aria-label="Сменить тему">' +
+      '<svg class="ic th-ic th-moon" aria-hidden="true"><use href="#i-dark_mode"/></svg>' +
+      '<svg class="ic th-ic th-sun" aria-hidden="true"><use href="#i-light_mode"/></svg>' +
+    '</button>';
+
+  const skip = document.createElement("a");
+  skip.className = "skip";
+  skip.href = "#main";
+  skip.textContent = "К содержимому";
 
   const snk = document.createElement("div");
   snk.className = "snk";
@@ -98,11 +92,8 @@
   snk.setAttribute("role", "status");
   snk.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span id="snkT">Скопировано</span>';
 
-  document.body.prepend(bar);
-  document.body.append(sheet, snk);
-
-  const big = document.getElementById("bigTitle");
-  if (big && !big.textContent.trim()) big.textContent = title;
+  document.body.prepend(mesh, header, skip);
+  document.body.append(snk);
 
   /* GoatCounter: включается атрибутом <html data-analytics="код">.
      Пустой атрибут или "YOURCODE" — статистика не грузится. */
