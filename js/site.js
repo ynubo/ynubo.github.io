@@ -12,7 +12,7 @@
   function applyTheme(n){
     theme=n;html.dataset.theme=n;
     const meta=$('meta[name="theme-color"]');
-    if(meta) meta.content=n==="dark"?"#07080A":"#F4F6EE";
+    if(meta) meta.content=n==="dark"?"#12100E":"#F4F1EA";
   }
   applyTheme(theme);
   function syncGiscus(){
@@ -56,7 +56,7 @@
   });
 
   /* ---------- мягкое появление секций ---------- */
-  const reveal=[...document.querySelectorAll(".section,.project,.fact,.stack-card")];
+  const reveal=[...document.querySelectorAll(".block,.card,.fact,.stack-item,.panel")];
   if("IntersectionObserver" in window&&!reduce){
     const io=new IntersectionObserver(es=>{
       es.forEach(en=>{

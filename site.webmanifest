@@ -4,8 +4,8 @@
   "description": "ynubo — frontend / sacerdos. Личный сайт.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1A110E",
-  "theme_color": "#1A110E",
+  "background_color": "#12100E",
+  "theme_color": "#12100E",
   "lang": "ru",
   "icons": [
     { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }

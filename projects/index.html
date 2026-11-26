@@ -6,7 +6,7 @@
   <title>проекты — ynubo</title>
   <meta name="description" content="Проекты ynubo: Luma — Telegram-бот на Rust, и этот сайт на HTML/CSS/JS.">
   <meta name="author" content="ynubo">
-  <meta name="theme-color" content="#07080A">
+  <meta name="theme-color" content="#12100E">
   <meta name="color-scheme" content="dark light">
   <link rel="canonical" href="https://ynubo.github.io/projects/">
   <meta property="og:type" content="website">
@@ -21,7 +21,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Onest:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/site.css">
   <script>
     try{
@@ -29,7 +29,7 @@
       if(!t) t=matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light";
       document.documentElement.dataset.theme=t;
       var m=document.querySelector('meta[name="theme-color"]');
-      if(m) m.content=t==="dark"?"#07080A":"#F4F6EE";
+      if(m) m.content=t==="dark"?"#12100E":"#F4F1EA";
     }catch(e){}
   </script>
 </head>
@@ -37,20 +37,20 @@
   <main class="shell" id="main">
 
     <header class="page-head">
-      <p class="kicker">мало, но свои</p>
-      <h1>Проекты</h1>
-      <p class="lead">Публичные вещи, которые доведены до рабочего состояния. Остальное живёт в приватных репозиториях.</p>
+      <p class="eyebrow">мало, но свои</p>
+      <h1 class="display">проекты</h1>
+      <p class="lede">Публичные вещи, которые доведены до рабочего состояния. Остальное живёт в приватных репозиториях.</p>
     </header>
 
-    <section class="section" aria-label="Проекты">
-      <div class="projects-grid">
+    <section class="block" aria-label="Проекты">
+      <div class="cards">
 
-        <article class="project project-lime" id="luma">
-          <span class="project-icon"><svg class="ic" aria-hidden="true"><use href="#i-smart_toy"/></svg></span>
+        <article class="card card-rust" id="luma">
+          <span class="card-ico"><svg class="ic" aria-hidden="true"><use href="#i-smart_toy"/></svg></span>
           <p class="meta">Telegram-бот · Rust</p>
           <h3>Luma</h3>
           <p>Стирает сообщения в чате по команде. Без меню, настроек и лишних шагов: написал команду — бот убрал.</p>
-          <pre class="code" aria-label="команды в чате"><span class="cmt"># в чате</span>
+          <pre class="mono-box" aria-label="команды в чате"><span class="cmt"># в чате</span>
 <span class="kw">-смс</span>
 <span class="kw">!дел</span></pre>
           <ul class="tags"><li>Rust</li><li>teloxide</li><li>Telegram</li></ul>
@@ -61,11 +61,11 @@
           </div>
         </article>
 
-        <article class="project" id="site">
-          <span class="project-icon"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
+        <article class="card" id="site">
+          <span class="card-ico"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
           <p class="meta">Сайт · HTML / CSS / JS</p>
           <h3>ynubo.github.io</h3>
-          <p>Этот сайт: крупная типографика, тёмная и светлая темы, без сборщика. Гостевая на giscus, статистика на GoatCounter.</p>
+          <p>Этот сайт: бумага, крупная антиква, тонкие линейки. Тёмная и светлая темы без сборщика, гостевая на giscus, статистика на GoatCounter.</p>
           <ul class="tags"><li>MD3</li><li>vanilla JS</li><li>GitHub Pages</li></ul>
           <div class="actions">
             <a class="btn" href="https://github.com/ynubo/ynubo.github.io" target="_blank" rel="noopener">
@@ -80,30 +80,26 @@
       </div>
     </section>
 
-    <section class="section" aria-labelledby="repos">
-      <div class="section-head">
-        <div>
-          <p class="section-tag"><b>01</b>github</p>
-          <h2 id="repos">Исходники</h2>
-        </div>
+    <section class="block" aria-labelledby="repos">
+      <div class="block-head">
+        <span class="idx">01</span>
+        <h2 id="repos">Исходники</h2>
       </div>
-      <div class="links-card">
-        <div class="row-group">
-          <a class="row" href="https://github.com/ynubo" target="_blank" rel="noopener">
-            <span class="tile tone-amber"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></span>
-            <span class="row-text"><span class="row-name">github.com/ynubo</span><span class="row-sub">все публичные репозитории</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-          </a>
-          <a class="row" href="https://github.com/ynubo/Luma" target="_blank" rel="noopener">
-            <span class="tile tone-lime"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg></span>
-            <span class="row-text"><span class="row-name">Luma</span><span class="row-sub">исходники бота</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-          </a>
-        </div>
+      <div class="rows">
+        <a class="row" href="https://github.com/ynubo" target="_blank" rel="noopener">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></span>
+          <span class="row-body"><span class="row-title">github.com/ynubo</span><span class="row-sub">все публичные репозитории</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
+        </a>
+        <a class="row" href="https://github.com/ynubo/Luma" target="_blank" rel="noopener">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg></span>
+          <span class="row-body"><span class="row-title">Luma</span><span class="row-sub">исходники бота</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
+        </a>
       </div>
     </section>
 
-    <footer class="footer">
+    <footer class="foot">
       <p>&copy; 2026 ynubo</p>
       <p>идеи и баги — в <a href="https://t.me/ynubo">Telegram</a></p>
     </footer>

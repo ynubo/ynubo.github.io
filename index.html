@@ -6,7 +6,7 @@
   <title>ynubo — frontend / sacerdos</title>
   <meta name="description" content="ynubo — frontend / sacerdos. Интерфейсы, веб и тихие проекты. ISTP-T. Twitch и Telegram.">
   <meta name="author" content="ynubo">
-  <meta name="theme-color" content="#07080A">
+  <meta name="theme-color" content="#12100E">
   <meta name="color-scheme" content="dark light">
   <link rel="canonical" href="https://ynubo.github.io/">
   <meta property="og:type" content="website">
@@ -21,7 +21,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Onest:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/site.css">
   <script>
     try{
@@ -29,26 +29,26 @@
       if(!t) t=matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light";
       document.documentElement.dataset.theme=t;
       var m=document.querySelector('meta[name="theme-color"]');
-      if(m) m.content=t==="dark"?"#07080A":"#F4F6EE";
+      if(m) m.content=t==="dark"?"#12100E":"#F4F1EA";
     }catch(e){}
   </script>
 </head>
 <body data-page="home">
   <main class="shell" id="main">
 
-    <section class="hero">
+    <section class="intro">
       <div>
-        <p class="kicker"><span class="status-dot" aria-hidden="true"></span>открыт к разговору<span class="sep">/</span>frontend / sacerdos<span class="sep">/</span>ISTP-T</p>
-        <h1>ynubo</h1>
-        <p class="lead">Создаю интерфейсы в тишине: аккуратная типографика, тёмные и светлые темы, немного Rust по вечерам.</p>
-        <div class="hero-actions">
-          <a class="pill pill-solid" href="https://twitch.tv/ynuboq" target="_blank" rel="noopener">
+        <p class="eyebrow"><span class="status" aria-hidden="true"></span>открыт к разговору<span class="sep">/</span><b>frontend / sacerdos</b><span class="sep">/</span>ISTP-T</p>
+        <h1 class="display">ynubo<span class="dot">.</span></h1>
+        <p class="lede">Создаю интерфейсы в тишине: <strong>аккуратная типографика</strong>, тёмные и светлые темы, немного Rust по вечерам.</p>
+        <div class="actions">
+          <a class="btn solid" href="https://twitch.tv/ynuboq" target="_blank" rel="noopener">
             <svg class="ic" aria-hidden="true"><use href="#i-twitch"/></svg>Смотреть на Twitch
           </a>
-          <a class="pill" href="#links">
+          <a class="btn" href="#links">
             <svg class="ic" aria-hidden="true"><use href="#i-link"/></svg>Все ссылки
           </a>
-          <a class="pill" href="/projects/">
+          <a class="btn" href="/projects/">
             <svg class="ic" aria-hidden="true"><use href="#i-code"/></svg>Проекты
           </a>
         </div>
@@ -56,106 +56,93 @@
           <li>HTML / CSS</li><li>JavaScript</li><li>MD3</li><li>Rust</li>
         </ul>
       </div>
-      <figure class="hero-art">
-        <img src="https://i.ibb.co/5gjqPwNk/photo-2026-08-26-13-14-52.jpg" alt="ynubo" width="330" height="412">
+      <figure class="portrait">
+        <img src="https://i.ibb.co/5gjqPwNk/photo-2026-08-26-13-14-52.jpg" alt="ynubo" width="300" height="375">
+        <figcaption><span>ISTP-T</span><span>2026</span></figcaption>
       </figure>
     </section>
 
-    <section class="section" aria-labelledby="where">
-      <div class="section-head">
-        <div>
-          <p class="section-tag"><b>01</b>куда</p>
-          <h2 id="where">Разделы</h2>
-        </div>
-        <a class="all-link" href="/about/">обо мне →</a>
+    <section class="block" aria-labelledby="where">
+      <div class="block-head">
+        <span class="idx">01</span>
+        <h2 id="where">Разделы</h2>
+        <a class="link-more" href="/about/">обо мне →</a>
       </div>
-      <div class="links-card">
-        <div class="row-group">
-          <a class="row" href="/about/">
-            <span class="tile tone-lime"><svg class="ic" aria-hidden="true"><use href="#i-person"/></svg></span>
-            <span class="row-text"><span class="row-name">Обо мне</span><span class="row-sub">frontend · sacerdos · ISTP-T</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-chevron_right"/></svg></span>
-          </a>
-          <a class="row" href="/projects/">
-            <span class="tile tone-teal"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
-            <span class="row-text"><span class="row-name">Проекты</span><span class="row-sub">Luma и этот сайт</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-chevron_right"/></svg></span>
-          </a>
-        </div>
+      <div class="rows">
+        <a class="row" href="/about/">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-person"/></svg></span>
+          <span class="row-body"><span class="row-title">Обо мне</span><span class="row-sub">frontend · sacerdos · ISTP-T</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-chevron_right"/></svg></span>
+        </a>
+        <a class="row" href="/projects/">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
+          <span class="row-body"><span class="row-title">Проекты</span><span class="row-sub">Luma и этот сайт</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-chevron_right"/></svg></span>
+        </a>
       </div>
     </section>
 
-    <section class="section" id="links" aria-labelledby="watch">
-      <div class="section-head">
-        <div>
-          <p class="section-tag"><b>02</b>смотреть</p>
-          <h2 id="watch">Стримы и канал</h2>
-        </div>
+    <section class="block" id="links" aria-labelledby="watch">
+      <div class="block-head">
+        <span class="idx">02</span>
+        <h2 id="watch">Смотреть</h2>
       </div>
-      <div class="links-card">
-        <div class="row-group">
-          <a class="row" href="https://twitch.tv/ynuboq" target="_blank" rel="noopener">
-            <span class="tile tone-violet"><svg class="ic" aria-hidden="true"><use href="#i-twitch"/></svg></span>
-            <span class="row-text"><span class="row-name">Twitch</span><span class="row-sub">twitch.tv/ynuboq</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-          </a>
-          <a class="row" href="https://t.me/ynuboq" target="_blank" rel="noopener">
-            <span class="tile tone-blue"><svg class="ic" aria-hidden="true"><use href="#i-telegram"/></svg></span>
-            <span class="row-text"><span class="row-name">Telegram-канал</span><span class="row-sub">@ynuboq</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-          </a>
-        </div>
-      </div>
-
-      <div class="section-head" style="margin-top:44px">
-        <div>
-          <p class="section-tag"><b>03</b>написать</p>
-          <h2>Контакты</h2>
-        </div>
-      </div>
-      <div class="links-card">
-        <div class="row-group">
-          <a class="row" href="https://t.me/ynubo" target="_blank" rel="noopener">
-            <span class="tile tone-blue"><svg class="ic" aria-hidden="true"><use href="#i-telegram"/></svg></span>
-            <span class="row-text"><span class="row-name">Telegram</span><span class="row-sub">@ynubo</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-          </a>
-          <a class="row" href="https://github.com/ynubo" target="_blank" rel="noopener">
-            <span class="tile tone-amber"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></span>
-            <span class="row-text"><span class="row-name">GitHub</span><span class="row-sub">github.com/ynubo</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-          </a>
-        </div>
-      </div>
-
-      <div class="section-head" style="margin-top:44px">
-        <div>
-          <p class="section-tag"><b>04</b>ещё</p>
-          <h2>Где ещё</h2>
-        </div>
-      </div>
-      <div class="links-card">
-        <div class="row-group">
-          <a class="row" href="https://steamcommunity.com/id/ynubo" target="_blank" rel="noopener">
-            <span class="tile tone-blue"><svg class="ic" aria-hidden="true"><use href="#i-steam"/></svg></span>
-            <span class="row-text"><span class="row-name">Steam</span><span class="row-sub">steamcommunity.com/id/ynubo</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-          </a>
-          <a class="row" href="https://open.spotify.com/playlist/0yzdXwn0gWxlvnMeFCAgpZ" target="_blank" rel="noopener">
-            <span class="tile tone-lime"><svg class="ic" aria-hidden="true"><use href="#i-spotify"/></svg></span>
-            <span class="row-text"><span class="row-name">Слушаю</span><span class="row-sub">плейлист в Spotify</span></span>
-            <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-          </a>
-        </div>
+      <div class="rows">
+        <a class="row" href="https://twitch.tv/ynuboq" target="_blank" rel="noopener">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-twitch"/></svg></span>
+          <span class="row-body"><span class="row-title">Twitch</span><span class="row-sub">twitch.tv/ynuboq</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
+        </a>
+        <a class="row" href="https://t.me/ynuboq" target="_blank" rel="noopener">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-telegram"/></svg></span>
+          <span class="row-body"><span class="row-title">Telegram-канал</span><span class="row-sub">@ynuboq</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
+        </a>
       </div>
     </section>
 
-    <section class="section guestbook" aria-labelledby="guest">
-      <div class="section-head">
-        <div>
-          <p class="section-tag"><b>05</b>гостевая</p>
-          <h2 id="guest">Оставь след</h2>
-        </div>
+    <section class="block" aria-labelledby="write">
+      <div class="block-head">
+        <span class="idx">03</span>
+        <h2 id="write">Написать</h2>
+      </div>
+      <div class="rows">
+        <a class="row" href="https://t.me/ynubo" target="_blank" rel="noopener">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-telegram"/></svg></span>
+          <span class="row-body"><span class="row-title">Telegram</span><span class="row-sub">@ynubo</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
+        </a>
+        <a class="row" href="https://github.com/ynubo" target="_blank" rel="noopener">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></span>
+          <span class="row-body"><span class="row-title">GitHub</span><span class="row-sub">github.com/ynubo</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="more">
+      <div class="block-head">
+        <span class="idx">04</span>
+        <h2 id="more">Где ещё</h2>
+      </div>
+      <div class="rows">
+        <a class="row" href="https://steamcommunity.com/id/ynubo" target="_blank" rel="noopener">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-steam"/></svg></span>
+          <span class="row-body"><span class="row-title">Steam</span><span class="row-sub">steamcommunity.com/id/ynubo</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
+        </a>
+        <a class="row" href="https://open.spotify.com/playlist/0yzdXwn0gWxlvnMeFCAgpZ" target="_blank" rel="noopener">
+          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-spotify"/></svg></span>
+          <span class="row-body"><span class="row-title">Слушаю</span><span class="row-sub">плейлист в Spotify</span></span>
+          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
+        </a>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="guest">
+      <div class="block-head">
+        <span class="idx">05</span>
+        <h2 id="guest">Гостевая</h2>
       </div>
       <div class="giscus" id="giscus"
         data-repo="ynubo/ynubo.github.io"
@@ -172,7 +159,7 @@
       <p class="note" id="giscusNote">Гостевая работает через GitHub Discussions. Пока она не включена — <a href="https://t.me/ynubo">напиши в Telegram</a>, сообщение точно дойдёт.</p>
     </section>
 
-    <footer class="footer">
+    <footer class="foot">
       <p>&copy; 2026 ynubo</p>
       <p>сайт без cookies · <a href="/about/#privacy">приватность</a> · <a href="https://github.com/ynubo/ynubo.github.io">исходники</a></p>
     </footer>

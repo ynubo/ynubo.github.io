@@ -62,24 +62,21 @@
 </svg>`;
   document.body.prepend(sprite);
 
-  const mesh = document.createElement("div");
-  mesh.className = "mesh";
-  mesh.setAttribute("aria-hidden", "true");
-  mesh.innerHTML = "<i></i><i></i><i></i><i></i>";
-
   const header = document.createElement("header");
-  header.className = "header";
+  header.className = "top";
   header.innerHTML =
-    '<a class="brand" href="/">ynubo<span>.</span></a>' +
-    '<nav class="nav" aria-label="Основная навигация">' +
-      NAV.map(([id, path, icon, label]) =>
-        '<a href="' + href(path) + '"' + (page === id ? ' aria-current="page"' : "") + '>' + label + '</a>'
-      ).join("") +
-    '</nav>' +
-    '<button class="icon-button" id="themeBtn" type="button" aria-label="Сменить тему">' +
-      '<svg class="ic th-ic th-moon" aria-hidden="true"><use href="#i-dark_mode"/></svg>' +
-      '<svg class="ic th-ic th-sun" aria-hidden="true"><use href="#i-light_mode"/></svg>' +
-    '</button>';
+    '<div class="top-in">' +
+      '<a class="mark" href="/">ynubo<i>.</i><small>frontend / sacerdos</small></a>' +
+      '<nav class="nav" aria-label="Основная навигация">' +
+        NAV.map(([id, path, icon, label]) =>
+          '<a href="' + href(path) + '"' + (page === id ? ' aria-current="page"' : "") + '>' + label + '</a>'
+        ).join("") +
+      '</nav>' +
+      '<button class="theme-btn" id="themeBtn" type="button" aria-label="Сменить тему">' +
+        '<svg class="ic th-ic th-moon" aria-hidden="true"><use href="#i-dark_mode"/></svg>' +
+        '<svg class="ic th-ic th-sun" aria-hidden="true"><use href="#i-light_mode"/></svg>' +
+      '</button>' +
+    '</div>';
 
   const skip = document.createElement("a");
   skip.className = "skip";
@@ -92,7 +89,7 @@
   snk.setAttribute("role", "status");
   snk.innerHTML = '<svg class="ic" aria-hidden="true"><use href="#i-check_circle"/></svg><span id="snkT">Скопировано</span>';
 
-  document.body.prepend(mesh, header, skip);
+  document.body.prepend(header, skip);
   document.body.append(snk);
 
   /* GoatCounter: включается атрибутом <html data-analytics="код">.
