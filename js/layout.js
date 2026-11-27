@@ -59,6 +59,8 @@
   <symbol id="i-delete" viewBox="0 -960 960 960"><path d="M280-120q-33 0-56.5-23.5T200-200v-520h-40v-80h200v-40h240v40h200v80h-40v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM360-280h80v-360h-80v360Zm160 0h80v-360h-80v360ZM280-720v520-520Z"/></symbol>
   <symbol id="i-palette" viewBox="0 -960 960 960"><path d="M480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 32.5-156t88-127Q256-817 330-848.5T488-880q80 0 151 27.5t124.5 76q53.5 48.5 85 114T880-518q0 115-70 176.5T640-280h-74q-9 0-12.5 5t-3.5 12q0 12 15 34.5t15 51.5q0 50-27.5 74T480-80Z"/></symbol>
   <symbol id="i-computer" viewBox="0 -960 960 960"><path d="M40-120v-80h880v80H40Zm120-120q-33 0-56.5-23.5T80-320v-440q0-33 23.5-56.5T160-840h640q33 0 56.5 23.5T880-760v440q0 33-23.5 56.5T800-240H160Zm0-80h640v-440H160v440Zm0 0v-440 440Z"/></symbol>
+  <symbol id="i-instagram" viewBox="0 0 24 24"><path d="M8 3h8a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5Zm0 1.8A3.2 3.2 0 0 0 4.8 8v8A3.2 3.2 0 0 0 8 19.2h8a3.2 3.2 0 0 0 3.2-3.2V8A3.2 3.2 0 0 0 16 4.8H8Zm4 2.7a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Zm0 1.8a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4Zm4.6-3.1a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2Z"/></symbol>
+  <symbol id="i-crab" viewBox="0 0 24 24"><path d="M6.7 9h10.6a2.7 2.7 0 0 1 2.7 2.7v3.6a3.7 3.7 0 0 1-3.7 3.7H7.7A3.7 3.7 0 0 1 4 15.3v-3.6A2.7 2.7 0 0 1 6.7 9Zm.3-1.6h2.2V5.2h1.6v2.2h2.4V5.2h1.6v2.2H17V9H7V7.4ZM2.6 8.2l2.2-2 1.1 1.2-2.2 2-1.1-1.2Zm18.8 0-1.1 1.2-2.2-2 1.1-1.2 2.2 2ZM6.2 19h1.7v2.2H6.2V19Zm3.6 0h1.7v2.2h-1.7V19Zm3.5 0h1.7v2.2h-1.7V19Zm3.5 0h1.7v2.2h-1.7V19Z"/></symbol>
 </svg>`;
   document.body.prepend(sprite);
 
@@ -66,7 +68,7 @@
   header.className = "top";
   header.innerHTML =
     '<div class="top-in">' +
-      '<a class="mark" href="/">ynubo<i>.</i><small>frontend / sacerdos</small></a>' +
+      '<a class="mark" href="/">ynubo<b>.</b><small>@ynu.bo</small></a>' +
       '<nav class="nav" aria-label="Основная навигация">' +
         NAV.map(([id, path, icon, label]) =>
           '<a href="' + href(path) + '"' + (page === id ? ' aria-current="page"' : "") + '>' + label + '</a>'

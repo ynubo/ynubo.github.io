@@ -6,7 +6,7 @@
   <title>проекты — ynubo</title>
   <meta name="description" content="Проекты ynubo: Luma — Telegram-бот на Rust, и этот сайт на HTML/CSS/JS.">
   <meta name="author" content="ynubo">
-  <meta name="theme-color" content="#12100E">
+  <meta name="theme-color" content="#0A0A0B">
   <meta name="color-scheme" content="dark light">
   <link rel="canonical" href="https://ynubo.github.io/projects/">
   <meta property="og:type" content="website">
@@ -21,7 +21,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Onest:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/site.css">
   <script>
     try{
@@ -29,7 +29,7 @@
       if(!t) t=matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light";
       document.documentElement.dataset.theme=t;
       var m=document.querySelector('meta[name="theme-color"]');
-      if(m) m.content=t==="dark"?"#12100E":"#F4F1EA";
+      if(m) m.content=t==="dark"?"#0A0A0B":"#F3EEE4";
     }catch(e){}
   </script>
 </head>
@@ -37,36 +37,51 @@
   <main class="shell" id="main">
 
     <header class="page-head">
-      <p class="eyebrow">мало, но свои</p>
-      <h1 class="display">проекты</h1>
-      <p class="lede">Публичные вещи, которые доведены до рабочего состояния. Остальное живёт в приватных репозиториях.</p>
+      <p class="badge"><span class="pulse" aria-hidden="true"></span>мало, но свои</p>
+      <h1 class="name">проек<span class="outline">ты</span></h1>
+      <p class="lead">Публичные вещи, которые доведены до рабочего состояния. Остальное живёт в приватных репозиториях — и иногда всё же выходит наружу.</p>
     </header>
 
-    <section class="block" aria-label="Проекты">
-      <div class="cards">
+    <section class="section" aria-label="Проекты">
+      <div class="cards-2">
 
-        <article class="card card-rust" id="luma">
-          <span class="card-ico"><svg class="ic" aria-hidden="true"><use href="#i-smart_toy"/></svg></span>
-          <p class="meta">Telegram-бот · Rust</p>
+        <article class="project feature" id="luma">
+          <div class="project-top">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-crab"/></svg></span>
+            <span class="num">001 / rust</span>
+          </div>
+          <span class="kind">Telegram-бот · teloxide</span>
           <h3>Luma</h3>
           <p>Стирает сообщения в чате по команде. Без меню, настроек и лишних шагов: написал команду — бот убрал.</p>
-          <pre class="mono-box" aria-label="команды в чате"><span class="cmt"># в чате</span>
-<span class="kw">-смс</span>
-<span class="kw">!дел</span></pre>
-          <ul class="tags"><li>Rust</li><li>teloxide</li><li>Telegram</li></ul>
+          <div class="term">
+            <div class="term-bar"><i></i><i></i><i></i><em>luma ~ telegram</em></div>
+            <pre><span class="c"># в чате</span>
+<span class="r">-смс</span>
+<span class="r">!дел</span>
+<span class="g">ok · сообщения удалены</span></pre>
+          </div>
+          <div class="tags"><span class="chip">Rust</span><span class="chip">teloxide</span><span class="chip">Telegram</span></div>
           <div class="actions">
-            <a class="btn" href="https://github.com/ynubo/Luma" target="_blank" rel="noopener">
+            <a class="btn solid" href="https://github.com/ynubo/Luma" target="_blank" rel="noopener">
               <svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>Репозиторий
             </a>
           </div>
         </article>
 
-        <article class="card" id="site">
-          <span class="card-ico"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
-          <p class="meta">Сайт · HTML / CSS / JS</p>
+        <article class="project" id="site">
+          <div class="project-top">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
+            <span class="num">002 / web</span>
+          </div>
+          <span class="kind">Сайт · HTML / CSS / JS</span>
           <h3>ynubo.github.io</h3>
-          <p>Этот сайт: бумага, крупная антиква, тонкие линейки. Тёмная и светлая темы без сборщика, гостевая на giscus, статистика на GoatCounter.</p>
-          <ul class="tags"><li>MD3</li><li>vanilla JS</li><li>GitHub Pages</li></ul>
+          <p>Этот сайт: крупный гротеск, бетон, Rust-оранжевый и бенто-сетка. Тёмная и светлая темы без сборщика, гостевая на giscus, статистика на GoatCounter.</p>
+          <div class="term">
+            <div class="term-bar"><i></i><i></i><i></i><em>site ~ deploy</em></div>
+            <pre><span class="c">$</span> git push origin main
+<span class="g">✓ published · ynubo.github.io</span></pre>
+          </div>
+          <div class="tags"><span class="chip">MD3</span><span class="chip">vanilla JS</span><span class="chip">GitHub Pages</span></div>
           <div class="actions">
             <a class="btn" href="https://github.com/ynubo/ynubo.github.io" target="_blank" rel="noopener">
               <svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>Исходники
@@ -80,27 +95,39 @@
       </div>
     </section>
 
-    <section class="block" aria-labelledby="repos">
-      <div class="block-head">
-        <span class="idx">01</span>
+    <section class="section" aria-labelledby="repos">
+      <div class="section-head">
+        <span class="kicker">02 / github</span>
         <h2 id="repos">Исходники</h2>
       </div>
-      <div class="rows">
-        <a class="row" href="https://github.com/ynubo" target="_blank" rel="noopener">
-          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></span>
-          <span class="row-body"><span class="row-title">github.com/ynubo</span><span class="row-sub">все публичные репозитории</span></span>
-          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-        </a>
-        <a class="row" href="https://github.com/ynubo/Luma" target="_blank" rel="noopener">
-          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg></span>
-          <span class="row-body"><span class="row-title">Luma</span><span class="row-sub">исходники бота</span></span>
-          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-        </a>
+      <div class="panel">
+        <div class="links-grid">
+          <a class="link-tile" href="https://github.com/ynubo" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></span>
+            <span class="txt"><span class="t">github.com/ynubo</span><span class="s">все публичные репозитории</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://github.com/ynubo/Luma" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg></span>
+            <span class="txt"><span class="t">Luma</span><span class="s">исходники бота</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://github.com/ynubo/ynubo.github.io" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
+            <span class="txt"><span class="t">этот сайт</span><span class="s">ynubo.github.io</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://instagram.com/ynu.bo" target="_blank" rel="noopener">
+            <span class="ico grad"><svg class="ic" aria-hidden="true"><use href="#i-instagram"/></svg></span>
+            <span class="txt"><span class="t">Instagram</span><span class="s">@ynu.bo</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+        </div>
       </div>
     </section>
 
     <footer class="foot">
-      <p>&copy; 2026 ynubo</p>
+      <p>&copy; 2026 ynubo · <span style="color:var(--rust)">cargo build --release</span></p>
       <p>идеи и баги — в <a href="https://t.me/ynubo">Telegram</a></p>
     </footer>
   </main>

@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>обо мне — ynubo</title>
-  <meta name="description" content="ynubo — frontend / sacerdos. Чем занимаюсь, стек, контакты и приватность.">
+  <meta name="description" content="ynubo — frontend / sacerdos. Чем занимаюсь, стек, контакты и приватность. Instagram @ynu.bo.">
   <meta name="author" content="ynubo">
-  <meta name="theme-color" content="#12100E">
+  <meta name="theme-color" content="#0A0A0B">
   <meta name="color-scheme" content="dark light">
   <link rel="canonical" href="https://ynubo.github.io/about/">
   <meta property="og:type" content="profile">
@@ -21,7 +21,7 @@
   <link rel="manifest" href="/site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Onest:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/site.css">
   <script>
     try{
@@ -29,7 +29,7 @@
       if(!t) t=matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light";
       document.documentElement.dataset.theme=t;
       var m=document.querySelector('meta[name="theme-color"]');
-      if(m) m.content=t==="dark"?"#12100E":"#F4F1EA";
+      if(m) m.content=t==="dark"?"#0A0A0B":"#F3EEE4";
     }catch(e){}
   </script>
 </head>
@@ -37,106 +37,118 @@
   <main class="shell" id="main">
 
     <header class="page-head">
-      <p class="eyebrow">frontend / sacerdos</p>
-      <h1 class="display">обо мне</h1>
-      <p class="lede">Делаю интерфейсы, ковыряю веб и иногда ботов. Люблю тишину, аккуратную типографику и вещи, которые работают без объяснений.</p>
+      <p class="badge"><span class="pulse" aria-hidden="true"></span>frontend / sacerdos</p>
+      <h1 class="name">обо <span class="outline">мне</span></h1>
+      <p class="lead">Делаю интерфейсы, ковыряю веб и иногда ботов. Люблю тишину, аккуратную типографику и вещи, которые работают без объяснений.</p>
     </header>
 
-    <section class="block" aria-label="Коротко">
-      <div class="facts">
-        <div class="fact">
-          <svg class="ic" aria-hidden="true"><use href="#i-person"/></svg>
-          <strong>ynubo · sacerdos</strong>
-          <span>frontend, веб, тихие проекты</span>
+    <section class="section" aria-label="Профиль">
+      <div class="profile">
+        <div class="ava-ring"><img src="https://i.ibb.co/5gjqPwNk/photo-2026-08-26-13-14-52.jpg" alt="ynubo" width="104" height="104"></div>
+        <div>
+          <h3>ynubo <span style="color:var(--rust)">/</span> @ynu.bo</h3>
+          <p>frontend · sacerdos · тихие проекты. Люблю минимализм, Rust и когда интерфейс не приходится объяснять.</p>
+          <div class="tags">
+            <span class="chip hot">ISTP-T</span>
+            <span class="chip">Rust</span>
+            <span class="chip">MD3</span>
+            <span class="chip">open to talk</span>
+          </div>
         </div>
-        <div class="fact">
-          <svg class="ic" aria-hidden="true"><use href="#i-psychology"/></svg>
-          <strong>ISTP-T</strong>
-          <span>Виртуоз — делаю руками, говорю мало</span>
-        </div>
-        <div class="fact">
-          <svg class="ic" aria-hidden="true"><use href="#i-schedule"/></svg>
-          <strong>Сейчас</strong>
-          <span>фронтенд, Rust и бот Luma</span>
-        </div>
+      </div>
+
+      <div class="highlights" aria-label="Коротко">
+        <a class="highlight" href="https://instagram.com/ynu.bo" target="_blank" rel="noopener">
+          <span class="ring"><i><svg class="ic" aria-hidden="true"><use href="#i-instagram"/></svg></i></span>
+          @ynu.bo
+        </a>
+        <span class="highlight">
+          <span class="ring"><i><svg class="ic" aria-hidden="true"><use href="#i-psychology"/></svg></i></span>
+          ISTP-T
+        </span>
+        <span class="highlight">
+          <span class="ring"><i><svg class="ic" aria-hidden="true"><use href="#i-crab"/></svg></i></span>
+          Rust
+        </span>
+        <span class="highlight">
+          <span class="ring"><i><svg class="ic" aria-hidden="true"><use href="#i-palette"/></svg></i></span>
+          MD3
+        </span>
+        <a class="highlight" href="https://open.spotify.com/playlist/0yzdXwn0gWxlvnMeFCAgpZ" target="_blank" rel="noopener">
+          <span class="ring"><i><svg class="ic" aria-hidden="true"><use href="#i-spotify"/></svg></i></span>
+          музыка
+        </a>
       </div>
     </section>
 
-    <section class="block" aria-labelledby="work">
-      <div class="block-head">
-        <span class="idx">01</span>
+    <section class="section" aria-labelledby="work">
+      <div class="section-head">
+        <span class="kicker">01 / подход</span>
         <h2 id="work">Как работаю</h2>
       </div>
       <div class="prose">
-        <p>Люблю чистый интерфейс без шума: списки, которые читаются как настройки Android, а не как лендинг. Этот сайт собран в том же языке — крупная антиква, бумага, тонкие линейки и ржавый акцент.</p>
-        <p>Стек сейчас — HTML, CSS, JavaScript. Параллельно учу Rust: бот <a href="/projects/#luma">Luma</a> чистит сообщения в Telegram по команде.</p>
+        <p>Люблю чистый интерфейс без шума: списки, которые читаются как настройки Android, а не как лендинг. Этот сайт собран в том же языке — крупный гротеск, бетон, Rust-оранжевый и аккуратные детали.</p>
+        <p>Стек сейчас — HTML, CSS, JavaScript. Параллельно учу Rust: бот <a href="/projects/#luma">Luma</a> чистит сообщения в Telegram по команде. Иногда стримлю на <a href="https://twitch.tv/ynuboq">Twitch</a>.</p>
         <p>Пишу, когда тихо.</p>
       </div>
     </section>
 
-    <section class="block" aria-labelledby="stack">
-      <div class="block-head">
-        <span class="idx">02</span>
+    <section class="section" aria-labelledby="stack">
+      <div class="section-head">
+        <span class="kicker">02 / стек</span>
         <h2 id="stack">Инструменты</h2>
       </div>
       <div class="stack">
-        <div class="stack-item">
-          <small>каждый день</small>
-          <strong>HTML / CSS / JS</strong>
-        </div>
-        <div class="stack-item">
-          <small>визуальный язык</small>
-          <strong>Material Design 3</strong>
-        </div>
-        <div class="stack-item">
-          <small>учу и практикую</small>
-          <strong>Rust</strong>
-        </div>
+        <span class="chip">HTML</span><span class="chip">CSS</span><span class="chip">JavaScript</span>
+        <span class="chip">Material Design 3</span><span class="chip">Rust</span><span class="chip">Git</span>
+        <span class="chip">GitHub Pages</span><span class="chip">teloxide</span>
       </div>
     </section>
 
-    <section class="block" aria-labelledby="find">
-      <div class="block-head">
-        <span class="idx">03</span>
+    <section class="section" aria-labelledby="find">
+      <div class="section-head">
+        <span class="kicker">03 / где найти</span>
         <h2 id="find">Ссылки</h2>
       </div>
-      <div class="rows">
-        <a class="row" href="https://t.me/ynubo" target="_blank" rel="noopener">
-          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-telegram"/></svg></span>
-          <span class="row-body"><span class="row-title">Telegram</span><span class="row-sub">@ynubo</span></span>
-          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-        </a>
-        <a class="row" href="https://t.me/ynuboq" target="_blank" rel="noopener">
-          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg></span>
-          <span class="row-body"><span class="row-title">Telegram-канал</span><span class="row-sub">@ynuboq</span></span>
-          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-        </a>
-        <a class="row" href="https://twitch.tv/ynuboq" target="_blank" rel="noopener">
-          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-twitch"/></svg></span>
-          <span class="row-body"><span class="row-title">Twitch</span><span class="row-sub">twitch.tv/ynuboq</span></span>
-          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-        </a>
-        <a class="row" href="https://github.com/ynubo" target="_blank" rel="noopener">
-          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></span>
-          <span class="row-body"><span class="row-title">GitHub</span><span class="row-sub">github.com/ynubo</span></span>
-          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-        </a>
-        <a class="row" href="https://steamcommunity.com/id/ynubo" target="_blank" rel="noopener">
-          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-steam"/></svg></span>
-          <span class="row-body"><span class="row-title">Steam</span><span class="row-sub">steamcommunity.com/id/ynubo</span></span>
-          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-        </a>
-        <a class="row" href="https://open.spotify.com/playlist/0yzdXwn0gWxlvnMeFCAgpZ" target="_blank" rel="noopener">
-          <span class="row-ico"><svg class="ic" aria-hidden="true"><use href="#i-spotify"/></svg></span>
-          <span class="row-body"><span class="row-title">Слушаю</span><span class="row-sub">плейлист в Spotify</span></span>
-          <span class="row-go"><svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg></span>
-        </a>
+      <div class="panel">
+        <div class="links-grid">
+          <a class="link-tile" href="https://instagram.com/ynu.bo" target="_blank" rel="noopener">
+            <span class="ico grad"><svg class="ic" aria-hidden="true"><use href="#i-instagram"/></svg></span>
+            <span class="txt"><span class="t">Instagram</span><span class="s">@ynu.bo</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://t.me/ynubo" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-telegram"/></svg></span>
+            <span class="txt"><span class="t">Telegram</span><span class="s">@ynubo</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://twitch.tv/ynuboq" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-twitch"/></svg></span>
+            <span class="txt"><span class="t">Twitch</span><span class="s">twitch.tv/ynuboq</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://t.me/ynuboq" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg></span>
+            <span class="txt"><span class="t">Telegram-канал</span><span class="s">@ynuboq</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://github.com/ynubo" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></span>
+            <span class="txt"><span class="t">GitHub</span><span class="s">github.com/ynubo</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://steamcommunity.com/id/ynubo" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-steam"/></svg></span>
+            <span class="txt"><span class="t">Steam</span><span class="s">steamcommunity.com/id/ynubo</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+        </div>
       </div>
     </section>
 
-    <section class="block" id="privacy" aria-labelledby="priv">
-      <div class="block-head">
-        <span class="idx">04</span>
+    <section class="section" id="privacy" aria-labelledby="priv">
+      <div class="section-head">
+        <span class="kicker">04 / без слежки</span>
         <h2 id="priv">Приватность</h2>
       </div>
       <div class="panel">
@@ -149,7 +161,7 @@
     </section>
 
     <footer class="foot">
-      <p>&copy; 2026 ynubo</p>
+      <p>&copy; 2026 ynubo · <span style="color:var(--rust)">cargo build --release</span></p>
       <p>написать: <a href="https://t.me/ynubo">@ynubo</a> · <a href="/">на главную</a></p>
     </footer>
   </main>
