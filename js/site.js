@@ -33,6 +33,35 @@
     vt.finished.finally(()=>html.classList.remove("vt-theme"));
   });
 
+  /* ---------- переходы между страницами ---------- */
+  let leaving=false;
+  function leaveTo(url){
+    if(leaving) return;
+    leaving=true;
+    html.classList.add("is-leaving");
+    setTimeout(()=>location.assign(url),240);
+  }
+  document.addEventListener("click",e=>{
+    if(!reduce&&!leaving&&e.button===0&&!e.metaKey&&!e.ctrlKey&&!e.shiftKey&&!e.altKey){
+      const a=e.target.closest("a[href]");
+      if(a&&!a.target&&!a.hasAttribute("download")&&!a.closest("[data-no-transition]")){
+        const href=a.getAttribute("href");
+        if(href&&!href.startsWith("#")&&!/^(mailto:|tel:|javascript:)/i.test(href)){
+          const url=new URL(href,location.href);
+          const samePage=url.pathname===location.pathname&&url.search===location.search;
+          if(url.origin===location.origin&&!samePage){
+            e.preventDefault();
+            leaveTo(url.href);
+          }
+        }
+      }
+    }
+  });
+  addEventListener("pageshow",()=>{
+    leaving=false;
+    html.classList.remove("is-leaving");
+  });
+
   /* ---------- снекбар и копирование ---------- */
   const snk=$("#snk"),snkT=$("#snkT");
   let snkTimer;
@@ -63,7 +92,13 @@
         if(en.isIntersecting){en.target.classList.add("in");io.unobserve(en.target)}
       });
     },{rootMargin:"0px 0px -8% 0px",threshold:.08});
-    reveal.forEach(el=>{el.classList.add("reveal");io.observe(el)});
+    reveal.forEach(el=>{
+      el.classList.add("reveal");
+      const sibs=[...el.parentElement.children].filter(x=>x.classList.contains("reveal"));
+      const i=sibs.indexOf(el);
+      if(i>0) el.style.setProperty("--d",Math.min(i,5)*70+"ms");
+      io.observe(el);
+    });
   }
 
   /* ---------- гостевая giscus ----------
