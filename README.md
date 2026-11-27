@@ -26,6 +26,51 @@
 - Гостевая: giscus + GitHub Discussions.
 - Статистика: GoatCounter, без cookies.
 
+## Как добавить проект
+
+Всё вручную, без сборки — в `projects/index.html`. Найди `<div class="cards-2">` и вставь новую карточку после последней (`#site`), перед закрывающим `</div>`:
+
+```html
+<article class="project" id="nova">
+  <div class="project-top">
+    <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg></span>
+    <span class="num">003 / cli</span>
+  </div>
+  <span class="kind">CLI-утилита · Rust</span>
+  <h3>Nova</h3>
+  <p>Одно-два предложения: что делает проект и зачем он нужен.</p>
+  <div class="term">
+    <div class="term-bar"><i></i><i></i><i></i><em>nova ~ cli</em></div>
+    <pre><span class="c">$</span> nova run
+<span class="g">✓ готово</span></pre>
+  </div>
+  <div class="tags"><span class="chip">Rust</span><span class="chip">CLI</span></div>
+  <div class="actions">
+    <a class="btn solid" href="https://github.com/ynubo/nova" target="_blank" rel="noopener">
+      <svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>Репозиторий
+    </a>
+  </div>
+</article>
+```
+
+- `id` — якорь для ссылки `/projects/#nova`.
+- `num` — следующий номер (`003`, `004`, …).
+- Иконки: `#i-terminal`, `#i-code`, `#i-computer`, `#i-crab`, `#i-palette`, полный список — в `js/layout.js`.
+- Хочешь выделить карточку цветом — добавь класс `feature` к `<article class="project feature">` (как у Luma).
+- Блок `.term` необязателен: без него карточка просто станет короче.
+- Внешние ссылки — с `target="_blank" rel="noopener"`.
+- На главной проект можно добавить строкой в список «Сейчас» в `index.html`.
+
+После правок:
+
+```sh
+git add projects/index.html
+git commit -m "projects: add Nova"
+git push origin main
+```
+
+GitHub Pages обновится сам за минуту-две. Sitemap менять не нужно — это тот же адрес `/projects/`.
+
 ## Гостевая (giscus)
 
 В `index.html` у `#giscus` уже указан `data-category-id`, но giscus работает только при включённых **Discussions**. Если виджет пишет об ошибке:
