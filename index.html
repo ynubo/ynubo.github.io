@@ -169,25 +169,29 @@
       </div>
     </section>
 
-    <section class="section" aria-labelledby="guest">
+    <section class="section" id="reactions" aria-labelledby="react">
       <div class="section-head">
-        <span class="kicker">03 / гостевая</span>
-        <h2 id="guest">Оставь след</h2>
-        <a class="more" href="https://github.com/ynubo/ynubo.github.io/discussions">github discussions</a>
+        <span class="kicker">03 / реакции</span>
+        <h2 id="react">Оставь реакцию</h2>
       </div>
-      <div class="giscus" id="giscus"
-        data-repo="ynubo/ynubo.github.io"
-        data-repo-id="R_kgDOSVIKWQ"
-        data-category="Гостевая"
-        data-category-id="DIC_kwDOSVIKWc4DMAPj"
-        data-mapping="pathname"
-        data-strict="0"
-        data-reactions-enabled="1"
-        data-emit-metadata="0"
-        data-input-position="top"
-        data-lang="ru"
-        data-loading="lazy"></div>
-      <p class="note" id="giscusNote">Гостевая работает через GitHub Discussions. Пока она не включена — <a href="https://t.me/ynubo">напиши в Telegram</a>, сообщение точно дойдёт.</p>
+      <div class="panel reactions" data-reactions>
+        <p class="reactions-lead">Без аккаунтов, виджетов и комментариев. Просто покажи, как зашло.</p>
+        <div class="reactions-row">
+          <button class="reaction" type="button" data-reaction="fire" aria-pressed="false">
+            <span class="reaction-emoji" aria-hidden="true">🔥</span><span class="reaction-label">огонь</span>
+          </button>
+          <button class="reaction" type="button" data-reaction="like" aria-pressed="false">
+            <span class="reaction-emoji" aria-hidden="true">❤️</span><span class="reaction-label">нравится</span>
+          </button>
+          <button class="reaction" type="button" data-reaction="crab" aria-pressed="false">
+            <span class="reaction-emoji" aria-hidden="true">🦀</span><span class="reaction-label">краб</span>
+          </button>
+          <button class="reaction" type="button" data-reaction="rocket" aria-pressed="false">
+            <span class="reaction-emoji" aria-hidden="true">🚀</span><span class="reaction-label">уважение</span>
+          </button>
+        </div>
+        <p class="reactions-note">Реакция запоминается в этом браузере. Без cookies и отправки на сервер.</p>
+      </div>
     </section>
 
     <footer class="foot">

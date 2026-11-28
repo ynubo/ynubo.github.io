@@ -15,13 +15,9 @@
     if(meta) meta.content=n==="dark"?"#0A0A0B":"#F3EEE4";
   }
   applyTheme(theme);
-  function syncGiscus(){
-    const f=document.querySelector("iframe.giscus-frame");
-    if(f&&f.contentWindow) f.contentWindow.postMessage({giscus:{setConfig:{theme:theme}}}, "https://giscus.app");
-  }
   if(themeBtn) themeBtn.addEventListener("click",()=>{
     const next=theme==="dark"?"light":"dark";
-    const commit=()=>{applyTheme(next);try{localStorage.setItem("theme",next)}catch(e){}syncGiscus()};
+    const commit=()=>{applyTheme(next);try{localStorage.setItem("theme",next)}catch(e){}};
     if(reduce||!document.startViewTransition){commit();return}
     const r=themeBtn.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
     const end=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
@@ -101,26 +97,29 @@
     });
   }
 
-  /* ---------- гостевая giscus ----------
-     Пока data-category-id пустой — показываем ссылку на Telegram.
-     Инструкция в README: включить Discussions и вставить category-id. */
-  const giscusBox=$("#giscus");
-  if(giscusBox){
-    const categoryId=(giscusBox.getAttribute("data-category-id")||"").trim();
-    if(categoryId){
-      const note=$("#giscusNote");
-      if(note) note.hidden=true;
-      const s=document.createElement("script");
-      s.src="https://giscus.app/client.js";
-      s.async=true;
-      s.crossOrigin="anonymous";
-      ["repo","repo-id","category","mapping","strict","reactions-enabled","emit-metadata","input-position","lang","loading"].forEach(k=>{
-        const v=giscusBox.getAttribute("data-"+k);
-        if(v!==null) s.setAttribute("data-"+k,v);
-      });
-      s.setAttribute("data-category-id",categoryId);
-      s.setAttribute("data-theme",theme);
-      giscusBox.appendChild(s);
-    }
+  /* ---------- реакции ---------- */
+  const reactBox=$("[data-reactions]");
+  if(reactBox){
+    const KEY="ynubo:reactions";
+    let saved={};
+    try{saved=JSON.parse(localStorage.getItem(KEY))||{}}
+    catch(e){saved={}}
+    const btns=[...reactBox.querySelectorAll("[data-reaction]")];
+    const paint=()=>btns.forEach(b=>b.setAttribute("aria-pressed",saved[b.dataset.reaction]?"true":"false"));
+    paint();
+    reactBox.addEventListener("click",e=>{
+      const btn=e.target.closest("[data-reaction]");
+      if(!btn) return;
+      const id=btn.dataset.reaction;
+      if(saved[id]) delete saved[id];
+      else saved[id]=1;
+      try{localStorage.setItem(KEY,JSON.stringify(saved))}catch(e){}
+      paint();
+      showSnk(saved[id]?"Реакция сохранена":"Реакция убрана");
+      if(saved[id]&&!reduce) btn.animate(
+        [{transform:"scale(1)"},{transform:"scale(1.12)"},{transform:"scale(1)"}],
+        {duration:280,easing:"cubic-bezier(.34,1.56,.64,1)"}
+      );
+    });
   }
 })();
