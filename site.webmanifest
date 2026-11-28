@@ -1,7 +1,7 @@
 {
   "name": "ynubo",
   "short_name": "ynubo",
-  "description": "ynubo — frontend / sacerdos. Личный сайт.",
+  "description": "ynubo — агент · чат-менеджер. Личный сайт.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F3EEE4",

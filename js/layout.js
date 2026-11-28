@@ -68,7 +68,7 @@
   header.className = "top";
   header.innerHTML =
     '<div class="top-in">' +
-      '<a class="mark" href="/">ynubo<b>.</b><small>@ynu.bo</small></a>' +
+      '<a class="mark" href="/">ynubo<b>.</b><small>агент · @airis_cm_bot</small></a>' +
       '<nav class="nav" aria-label="Основная навигация">' +
         NAV.map(([id, path, icon, label]) =>
           '<a href="' + href(path) + '"' + (page === id ? ' aria-current="page"' : "") + '>' + label + '</a>'
