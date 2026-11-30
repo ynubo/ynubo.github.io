@@ -364,6 +364,24 @@ html.is-leaving main.shell{animation:pageOut .24s var(--ease) both;pointer-event
 .specimen span{font-family:var(--f-mono);font-size:11.5px;line-height:1.7;color:var(--muted)}
 .specimen span em{font-style:normal;color:var(--fg)}
 
+/* ---------- строки кода ---------- */
+.code-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.code-nums div{display:flex;flex-direction:column;gap:6px}
+.code-nums b{font-family:var(--f-display);font-size:clamp(28px,4.2vw,46px);font-weight:700;
+  letter-spacing:-.05em;line-height:1}
+.code-nums span{font-family:var(--f-mono);font-size:10px;letter-spacing:.04em;color:var(--muted)}
+.code-note{margin-top:12px;font-family:var(--f-mono);font-size:10px;line-height:1.6;color:var(--muted)}
+.code-list{display:grid;gap:0;margin-top:18px;border-top:1px solid var(--line)}
+.code-list:empty{display:none}
+.code-list li{display:grid;grid-template-columns:minmax(0,1fr) 140px auto;align-items:center;
+  gap:14px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12.5px}
+.code-list li:last-child{border-bottom:0}
+.code-list .bar{display:block;height:4px;border-radius:2px;background:var(--panel-2);overflow:hidden}
+.code-list .bar i{display:block;height:100%;width:var(--w,0%);border-radius:2px;background:var(--fg);opacity:.78}
+.code-list b{font-family:var(--f-mono);font-size:10.5px;font-weight:400;color:var(--muted)}
+.code-list .hidden-row{color:var(--muted)}
+.code-list .hidden-row .bar i{background:var(--fg);opacity:.28}
+
 /* ---------- анимации ---------- */
 .reveal{opacity:0}
 .reveal.in{animation:rise .6s var(--ease) both;animation-delay:var(--d,0ms)}
@@ -419,6 +437,10 @@ html.vt-theme::view-transition-new(root){animation:none;mix-blend-mode:normal}
   .discord-panel .discord-big{margin-top:0}
   .levels li{grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
   .lvl-what{grid-column:1/-1}
+  .code-nums{grid-template-columns:1fr 1fr;gap:14px 18px}
+  .code-nums div:first-child{grid-column:1/-1}
+  .code-nums b{font-size:clamp(26px,8vw,34px)}
+  .code-list li{grid-template-columns:minmax(0,1fr) 80px auto;gap:10px}
 }
 
 @media(prefers-reduced-motion:reduce){

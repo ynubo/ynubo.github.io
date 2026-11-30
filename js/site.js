@@ -187,6 +187,40 @@
       }).catch(()=>{});
   }
 
+  /* ---------- строки кода ---------- */
+  const codeBox=$("[data-code]");
+  if(codeBox){
+    const fmt=n=>typeof n==="number"?new Intl.NumberFormat("ru-RU").format(n):"—";
+    const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+    fetch("https://raw.githubusercontent.com/ynubo/ynubo/code/data/code.json")
+      .then(r=>r.ok?r.json():null).then(d=>{
+        if(!d||d.error) return;
+        const put=(k,v)=>{
+          const el=codeBox.querySelector('[data-code="'+k+'"]');
+          if(el) el.textContent=v;
+        };
+        put("total",fmt(d.lines&&d.lines.total));
+        put("repos",fmt(d.repos&&d.repos.total));
+        put("hidden",d.partial?"—":fmt(d.repos&&d.repos.private));
+        const note=codeBox.querySelector("[data-code-note]");
+        if(note&&d.partial) note.textContent="публичные репозитории · скрытые пока не посчитаны";
+        const items=((d.items||[]).filter(i=>i.lines>0)).slice(0,4);
+        const hid=d.partial?null:d.hidden;
+        const max=Math.max(1,...items.map(i=>i.lines),(hid&&hid.lines)||0);
+        const list=codeBox.querySelector("[data-code-list]");
+        if(list){
+          list.innerHTML=items.map(i=>{
+            const w=Math.min(100,Math.round(i.lines/max*100));
+            return '<li><span>'+esc(i.name)+'</span><span class="bar"><i style="--w:'+w+'%"></i></span><b>'+fmt(i.lines)+'</b></li>';
+          }).join("");
+          if(hid&&hid.repos&&hid.lines){
+            const w=Math.min(100,Math.round(hid.lines/max*100));
+            list.insertAdjacentHTML("beforeend",'<li class="hidden-row"><span>скрытые · '+hid.repos+'</span><span class="bar"><i style="--w:'+w+'%"></i></span><b>'+fmt(hid.lines)+'</b></li>');
+          }
+        }
+      }).catch(()=>{});
+  }
+
   /* ---------- реакции ---------- */
   const reactBox=$("[data-reactions]");
   if(reactBox){
