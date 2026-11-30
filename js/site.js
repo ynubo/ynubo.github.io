@@ -203,7 +203,16 @@
         put("repos",fmt(d.repos&&d.repos.total));
         put("hidden",d.partial?"—":fmt(d.repos&&d.repos.private));
         const note=codeBox.querySelector("[data-code-note]");
-        if(note&&d.partial) note.textContent="публичные репозитории · скрытые пока не посчитаны";
+        if(note){
+          let text=d.partial
+            ? "публичные репозитории · скрытые пока не посчитаны"
+            : "считаются текстовые файлы без зависимостей и сгенерированного кода";
+          if(d.checked){
+            const when=new Date(d.checked);
+            if(!isNaN(when)) text+=" · обновлено "+when.toLocaleDateString("ru-RU",{day:"numeric",month:"long"});
+          }
+          note.textContent=text;
+        }
         const items=((d.items||[]).filter(i=>i.lines>0)).slice(0,4);
         const hid=d.partial?null:d.hidden;
         const max=Math.max(1,...items.map(i=>i.lines),(hid&&hid.lines)||0);
