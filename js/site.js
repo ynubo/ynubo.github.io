@@ -162,6 +162,7 @@
     const save=v=>{try{localStorage.setItem(KEY,v)}catch(e){}};
     const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
     let lastOnline=read();
+    let lastListKey=null;
     const timers=[];
     const stopTimers=()=>{while(timers.length) clearInterval(timers.pop())};
     const ago=iso=>{
@@ -188,12 +189,16 @@
     };
     const clearList=()=>{
       stopTimers();
+      lastListKey=null;
       if(!list) return;
       list.innerHTML="";
       list.hidden=true;
     };
     const renderList=d=>{
       if(!list){return;}
+      const key=JSON.stringify([d.spotify||null,(d.activities||[]).map(a=>[a.type,a.name,a.details,a.state,a.assets,a.timestamps])]);
+      if(key===lastListKey) return;
+      lastListKey=key;
       stopTimers();
       const items=[];
       if(d.spotify&&d.spotify.song){
@@ -233,9 +238,24 @@
       use.forEach((it,i)=>{
         if(!it.prog) return;
         const bar=list.querySelector('[data-dc-prog="'+i+'"]');
-        const tick=()=>{const p=progress(it.prog[0],it.prog[1]);if(bar&&p!==null) bar.style.width=p.toFixed(2)+"%";};
+        let iv=null;
+        const tick=()=>{
+          const p=progress(it.prog[0],it.prog[1]);
+          if(bar&&p!==null) bar.style.width=p.toFixed(2)+"%";
+          // трек кончился — замираем на конце, дальше двигаться нечему
+          if(p!==null&&p>=100&&iv){
+            clearInterval(iv);
+            const ix=timers.indexOf(iv);
+            if(ix>=0) timers.splice(ix,1);
+            iv=null;
+          }
+        };
         tick();
-        timers.push(setInterval(tick,1000));
+        const left=it.prog[1]?it.prog[1]-Date.now():0;
+        if(!reduce&&left>0){
+          iv=setInterval(tick,1000);
+          timers.push(iv);
+        }
       });
     };
     const draw=(status,live,d)=>{
@@ -253,37 +273,54 @@
       if(dot) dot.classList.add("off");
     };
     const id="1126900855925383169";
-    const ctrl=new AbortController();
-    const timer=setTimeout(()=>ctrl.abort(),7000);
-    const live=fetch("https://api.lanyard.rest/v1/users/"+id,{signal:ctrl.signal,cache:"no-store"})
-      .then(r=>r.ok?r.json():null).then(d=>d&&d.success&&d.data?d.data:null).catch(()=>null)
-      .finally(()=>clearTimeout(timer));
-    const mirror=fetch("https://raw.githubusercontent.com/ynubo/ynubo/presence/data/discord.json",{cache:"no-store"})
-      .then(r=>r.ok?r.json():null).catch(()=>null);
-    Promise.all([live,mirror]).then(([l,m])=>{
-      if(l&&l.discord_status){
-        const st=l.discord_status;
-        if(st!=="offline") lastOnline=new Date().toISOString();
-        save(lastOnline);
-        draw(st,true,l);
-        return;
-      }
-      const fresh=m&&m.ok!==false&&m.checked&&(Date.now()-Date.parse(m.checked))<30*60*1000;
-      if(m&&m.ok!==false&&m.lastOnline&&(!lastOnline||Date.parse(m.lastOnline)>Date.parse(lastOnline))){
-        lastOnline=m.lastOnline;save(lastOnline);
-      }
-      if(fresh){
-        if(m.online) lastOnline=m.checked,save(lastOnline);
-        draw(m.online?m.status:"offline",false,m.online?m:null);
-        return;
-      }
-      draw("offline",false);
-      if(note&&lastOnline){
-        const d=new Date(lastOnline),now=new Date();
-        const same=d.toDateString()===now.toDateString();
-        note.textContent="последний раз в сети"+(same?"":" · "+d.toLocaleDateString("ru-RU",{day:"numeric",month:"short"}));
-      }
-    }).catch(()=>{});
+    const fetchLive=()=>{
+      const ctrl=new AbortController();
+      const timer=setTimeout(()=>ctrl.abort(),7000);
+      return fetch("https://api.lanyard.rest/v1/users/"+id,{signal:ctrl.signal,cache:"no-store"})
+        .then(r=>r.ok?r.json():null).then(d=>d&&d.success&&d.data?d.data:null).catch(()=>null)
+        .finally(()=>clearTimeout(timer));
+    };
+    const fetchMirror=()=>{
+      const ctrl=new AbortController();
+      const timer=setTimeout(()=>ctrl.abort(),5000);
+      return fetch("https://raw.githubusercontent.com/ynubo/ynubo/presence/data/discord.json",{signal:ctrl.signal,cache:"no-store"})
+        .then(r=>r.ok?r.json():null).catch(()=>null).finally(()=>clearTimeout(timer));
+    };
+    let busy=false;
+    const refresh=()=>{
+      if(busy) return;
+      busy=true;
+      fetchLive().then(l=>{
+        if(l&&l.discord_status){
+          const st=l.discord_status;
+          if(st!=="offline") lastOnline=new Date().toISOString();
+          save(lastOnline);
+          draw(st,true,l);
+          return null;
+        }
+        // live не ответил — только тогда идём в зеркало
+        return fetchMirror().then(m=>{
+          const fresh=m&&m.ok!==false&&m.checked&&(Date.now()-Date.parse(m.checked))<30*60*1000;
+          if(m&&m.ok!==false&&m.lastOnline&&(!lastOnline||Date.parse(m.lastOnline)>Date.parse(lastOnline))){
+            lastOnline=m.lastOnline;save(lastOnline);
+          }
+          if(fresh){
+            if(m.online) lastOnline=m.checked,save(lastOnline);
+            draw(m.online?m.status:"offline",false,m.online?m:null);
+            return;
+          }
+          draw("offline",false);
+          if(note&&lastOnline){
+            const d=new Date(lastOnline),now=new Date();
+            const same=d.toDateString()===now.toDateString();
+            note.textContent="последний раз в сети"+(same?"":" · "+d.toLocaleDateString("ru-RU",{day:"numeric",month:"short"}));
+          }
+        });
+      }).catch(()=>{}).finally(()=>{busy=false});
+    };
+    refresh();
+    setInterval(()=>{if(document.visibilityState!=="hidden") refresh()},20000);
+    document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible") refresh()});
   }
 
   /* ---------- строки кода ---------- */
@@ -354,4 +391,20 @@
       );
     });
   }
+
+  /* ---------- маленькая пасхалка ---------- */
+  let egg="";
+  document.addEventListener("keydown",e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1) return;
+    if(/^(input|textarea|select)$/i.test(e.target.tagName||"")) return;
+    egg=(egg+e.key.toLowerCase()).slice(-5);
+    if(egg!=="ynubo") return;
+    egg="";
+    showSnk("✦ пасхалка · rust inside, ynubo was here");
+    if(reduce) return;
+    document.querySelectorAll(".sticker,.ava-ring").forEach((el,i)=>el.animate(
+      [{transform:"rotate(0) scale(1)"},{transform:"rotate("+(i?-6:6)+"deg) scale(1.06)"},{transform:"rotate(0) scale(1)"}],
+      {duration:520,easing:"cubic-bezier(.34,1.56,.64,1)"}
+    ));
+  });
 })();

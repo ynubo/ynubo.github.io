@@ -97,15 +97,4 @@
 
   document.body.prepend(header, skip);
   document.body.append(snk);
-
-  /* GoatCounter: включается атрибутом <html data-analytics="код">.
-     Пустой атрибут или "YOURCODE" — статистика не грузится. */
-  const analytics = root.dataset.analytics;
-  if (analytics && analytics !== "YOURCODE") {
-    const s = document.createElement("script");
-    s.async = true;
-    s.src = "https://gc.zgo.at/count.js";
-    s.dataset.goatcounter = "https://" + analytics + ".goatcounter.com/count";
-    document.head.appendChild(s);
-  }
 })();
