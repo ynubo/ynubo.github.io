@@ -208,13 +208,14 @@
       }
       (d.activities||[]).forEach(a=>{
         if(!a||a.type===4) return;
-        if(d.spotify&&d.spotify.song&&(a.name==="Spotify"||a.name==="spotify")) return;
+        const music=a.type===2||/^spotify$/i.test(a.name||"");
+        if(d.spotify&&d.spotify.song&&music) return;
         const t=a.timestamps||{};
         items.push({
           art:activityArt(a),
-          title:a.name||"активность",
-          sub:[a.details,a.state].filter(Boolean).join(" · "),
-          kind:kindName[a.type]||"",
+          title:music&&a.details?a.details:(a.name||"активность"),
+          sub:[music?null:a.details,a.state].filter(Boolean).join(" · "),
+          kind:kindName[a.type]||(music?"слушает":""),
           prog:t.end?[t.start,t.end]:null
         });
       });
