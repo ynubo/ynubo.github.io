@@ -148,12 +148,17 @@
       }).catch(()=>{});
   }
 
-  /* ---------- discord: последний раз в сети ---------- */
+  /* ---------- discord: статус и последний раз в сети ---------- */
   const dc=$("[data-discord-card]");
   if(dc){
     const big=dc.querySelector("[data-discord-state]");
     const note=dc.querySelector("[data-discord-note]");
     const dot=dc.querySelector("[data-discord-dot]");
+    const label={online:"в сети",idle:"отошёл",dnd:"не беспокоить"};
+    const KEY="ynubo:discord:lastOnline";
+    const read=()=>{try{const v=localStorage.getItem(KEY);return v&&!isNaN(Date.parse(v))?v:null}catch(e){return null}};
+    const save=v=>{try{localStorage.setItem(KEY,v)}catch(e){}};
+    let lastOnline=read();
     const ago=iso=>{
       if(!iso) return null;
       const s=Math.max(0,(Date.now()-Date.parse(iso))/1000);
@@ -161,30 +166,54 @@
       const m=Math.round(s/60);
       if(m<60) return m+" мин назад";
       const h=Math.round(m/60);
-      if(h<24) return h+" ч назад";
+      if(h<48) return h+" ч назад";
       return Math.round(h/24)+" дн назад";
     };
-    fetch("https://raw.githubusercontent.com/ynubo/ynubo/presence/data/discord.json")
-      .then(r=>r.ok?r.json():null).then(d=>{
-        if(!d) return;
-        const label={online:"в сети",idle:"отошёл",dnd:"не беспокоить"};
-        if(d.ok===false){
-          if(big) big.textContent="—";
-          if(note) note.textContent="нет данных";
-          if(dot) dot.classList.add("off");
-          return;
-        }
-        if(d.online){
-          if(big) big.textContent=label[d.status]||"в сети";
-          if(note) note.textContent="discord · сейчас";
-          if(dot) dot.classList.remove("off");
-        }else{
-          const a=ago(d.lastOnline);
-          if(big) big.textContent=a?a.replace(/ назад$/,""):"—";
-          if(note) note.textContent=a?"последний раз в сети":"нет данных";
-          if(dot) dot.classList.add("off");
-        }
-      }).catch(()=>{});
+    const draw=(status,live)=>{
+      if(status&&status!=="offline"){
+        if(big) big.textContent=label[status]||"в сети";
+        if(note) note.textContent=live?"discord · сейчас":"discord · по последней проверке";
+        if(dot) dot.classList.remove("off");
+        return;
+      }
+      const a=ago(lastOnline);
+      if(big) big.textContent=a?a.replace(/ назад$/,""):"—";
+      if(note) note.textContent=a?"последний раз в сети":"нет данных";
+      if(dot) dot.classList.add("off");
+    };
+    const id="1126900855925383169";
+    const ctrl=new AbortController();
+    const timer=setTimeout(()=>ctrl.abort(),7000);
+    const live=fetch("https://api.lanyard.rest/v1/users/"+id,{signal:ctrl.signal,cache:"no-store"})
+      .then(r=>r.ok?r.json():null).then(d=>d&&d.success&&d.data?d.data:null).catch(()=>null)
+      .finally(()=>clearTimeout(timer));
+    const mirror=fetch("https://raw.githubusercontent.com/ynubo/ynubo/presence/data/discord.json",{cache:"no-store"})
+      .then(r=>r.ok?r.json():null).catch(()=>null);
+    Promise.all([live,mirror]).then(([l,m])=>{
+      if(l&&l.discord_status){
+        const st=l.discord_status;
+        if(st!=="offline") lastOnline=new Date().toISOString();
+        save(lastOnline);
+        draw(st,true);
+        return;
+      }
+      const fresh=m&&m.ok!==false&&m.checked&&(Date.now()-Date.parse(m.checked))<30*60*1000;
+      if(m&&m.ok!==false&&m.lastOnline&&(!lastOnline||Date.parse(m.lastOnline)>Date.parse(lastOnline))){
+        lastOnline=m.lastOnline;save(lastOnline);
+      }
+      if(fresh){
+        if(m.online) lastOnline=m.checked,save(lastOnline);
+        draw(m.online?m.status:"offline",false);
+        return;
+      }
+      // живой запрос не прошёл, зеркало устарело — честно показываем давность
+      draw("offline",false);
+      if(note&&lastOnline){
+        const d=new Date(lastOnline),now=new Date();
+        const same=d.toDateString()===now.toDateString();
+        note.textContent="последний раз в сети"+(same?"":" · "+d.toLocaleDateString("ru-RU",{day:"numeric",month:"short"}));
+      }
+    }).catch(()=>{});
   }
 
   /* ---------- строки кода ---------- */
