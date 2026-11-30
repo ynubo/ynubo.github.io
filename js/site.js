@@ -148,17 +148,22 @@
       }).catch(()=>{});
   }
 
-  /* ---------- discord: статус и последний раз в сети ---------- */
+  /* ---------- discord: статус, активности и последний раз в сети ---------- */
   const dc=$("[data-discord-card]");
   if(dc){
     const big=dc.querySelector("[data-discord-state]");
     const note=dc.querySelector("[data-discord-note]");
     const dot=dc.querySelector("[data-discord-dot]");
+    const list=dc.querySelector("[data-discord-activity]");
     const label={online:"в сети",idle:"отошёл",dnd:"не беспокоить"};
+    const kindName={0:"играет",1:"стримит",2:"слушает",3:"смотрит",5:"соревнуется"};
     const KEY="ynubo:discord:lastOnline";
     const read=()=>{try{const v=localStorage.getItem(KEY);return v&&!isNaN(Date.parse(v))?v:null}catch(e){return null}};
     const save=v=>{try{localStorage.setItem(KEY,v)}catch(e){}};
+    const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
     let lastOnline=read();
+    const timers=[];
+    const stopTimers=()=>{while(timers.length) clearInterval(timers.pop())};
     const ago=iso=>{
       if(!iso) return null;
       const s=Math.max(0,(Date.now()-Date.parse(iso))/1000);
@@ -169,13 +174,78 @@
       if(h<48) return h+" ч назад";
       return Math.round(h/24)+" дн назад";
     };
-    const draw=(status,live)=>{
+    const activityArt=a=>{
+      const img=(a.assets&&(a.assets.large_image||a.assets.small_image))||null;
+      if(!img) return null;
+      if(img.indexOf("mp:")===0) return "https://media.discordapp.net/"+img.slice(3);
+      if(img.indexOf("spotify:")===0) return "https://i.scdn.co/image/"+img.slice(8);
+      if(a.application_id) return "https://cdn.discordapp.com/app-assets/"+a.application_id+"/"+img+".png";
+      return null;
+    };
+    const progress=(s,e)=>{
+      if(!s||!e||e<=s) return null;
+      return Math.max(0,Math.min(100,(Date.now()-s)/(e-s)*100));
+    };
+    const clearList=()=>{
+      stopTimers();
+      if(!list) return;
+      list.innerHTML="";
+      list.hidden=true;
+    };
+    const renderList=d=>{
+      if(!list){return;}
+      stopTimers();
+      const items=[];
+      if(d.spotify&&d.spotify.song){
+        const t=d.spotify.timestamps||{};
+        items.push({
+          art:d.spotify.album_art_url||null,
+          title:d.spotify.song,
+          sub:[d.spotify.artist,d.spotify.album].filter(Boolean).join(" · "),
+          kind:"spotify",
+          prog:[t.start,t.end]
+        });
+      }
+      (d.activities||[]).forEach(a=>{
+        if(!a||a.type===4) return;
+        if(d.spotify&&d.spotify.song&&(a.name==="Spotify"||a.name==="spotify")) return;
+        const t=a.timestamps||{};
+        items.push({
+          art:activityArt(a),
+          title:a.name||"активность",
+          sub:[a.details,a.state].filter(Boolean).join(" · "),
+          kind:kindName[a.type]||"",
+          prog:t.end?[t.start,t.end]:null
+        });
+      });
+      const use=items.slice(0,3);
+      if(!use.length){list.innerHTML="";list.hidden=true;return;}
+      list.hidden=false;
+      list.innerHTML=use.map((it,i)=>
+        '<li class="dc-item">'+
+          (it.art?'<span class="dc-art"><img src="'+esc(it.art)+'" alt="" loading="lazy" referrerpolicy="no-referrer"></span>':'<span class="dc-art"></span>')+
+          '<span class="dc-txt"><b>'+esc(it.title)+'</b>'+(it.sub?'<span>'+esc(it.sub)+'</span>':'')+'</span>'+
+          (it.kind?'<span class="dc-kind">'+esc(it.kind)+'</span>':'')+
+          (it.prog?'<span class="dc-prog"><i data-dc-prog="'+i+'"></i></span>':'')+
+        '</li>'
+      ).join("");
+      use.forEach((it,i)=>{
+        if(!it.prog) return;
+        const bar=list.querySelector('[data-dc-prog="'+i+'"]');
+        const tick=()=>{const p=progress(it.prog[0],it.prog[1]);if(bar&&p!==null) bar.style.width=p.toFixed(2)+"%";};
+        tick();
+        timers.push(setInterval(tick,1000));
+      });
+    };
+    const draw=(status,live,d)=>{
       if(status&&status!=="offline"){
         if(big) big.textContent=label[status]||"в сети";
         if(note) note.textContent=live?"discord · сейчас":"discord · по последней проверке";
         if(dot) dot.classList.remove("off");
+        if(d) renderList(d); else clearList();
         return;
       }
+      clearList();
       const a=ago(lastOnline);
       if(big) big.textContent=a?a.replace(/ назад$/,""):"—";
       if(note) note.textContent=a?"последний раз в сети":"нет данных";
@@ -194,7 +264,7 @@
         const st=l.discord_status;
         if(st!=="offline") lastOnline=new Date().toISOString();
         save(lastOnline);
-        draw(st,true);
+        draw(st,true,l);
         return;
       }
       const fresh=m&&m.ok!==false&&m.checked&&(Date.now()-Date.parse(m.checked))<30*60*1000;
@@ -203,10 +273,9 @@
       }
       if(fresh){
         if(m.online) lastOnline=m.checked,save(lastOnline);
-        draw(m.online?m.status:"offline",false);
+        draw(m.online?m.status:"offline",false,m.online?m:null);
         return;
       }
-      // живой запрос не прошёл, зеркало устарело — честно показываем давность
       draw("offline",false);
       if(note&&lastOnline){
         const d=new Date(lastOnline),now=new Date();
