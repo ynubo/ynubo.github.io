@@ -97,6 +97,96 @@
     });
   }
 
+  /* ---------- часы в шапке ---------- */
+  const clock=$("[data-clock]");
+  if(clock){
+    const tick=()=>{
+      const d=new Date(Date.now()+3*3600e3);
+      clock.textContent=String(d.getUTCHours()).padStart(2,"0")+":"+String(d.getUTCMinutes()).padStart(2,"0")+" МСК";
+    };
+    tick();setInterval(tick,20000);
+  }
+
+  /* ---------- живая статистика ---------- */
+  const live=$("[data-live]");
+  if(live){
+    const paintGh=v=>{
+      if(!v) return;
+      [["repos",v.repos],["stars",v.stars],["since",v.since]].forEach(([k,val])=>{
+        const el=live.querySelector('[data-gh="'+k+'"]');
+        if(el&&val!=null) el.textContent=val;
+      });
+    };
+    let cached=null;
+    try{cached=JSON.parse(sessionStorage.getItem("ynubo:gh")||"null")}catch(e){}
+    if(cached&&Date.now()-cached.t<36e5) paintGh(cached.v);
+    else Promise.all([
+      fetch("https://api.github.com/users/ynubo",{headers:{Accept:"application/vnd.github+json"}}).then(r=>r.ok?r.json():null),
+      fetch("https://api.github.com/users/ynubo/repos?per_page=100&type=owner",{headers:{Accept:"application/vnd.github+json"}}).then(r=>r.ok?r.json():null)
+    ]).then(([u,rs])=>{
+      if(!u||u.public_repos==null) return;
+      const v={repos:u.public_repos,stars:Array.isArray(rs)?rs.reduce((s,r)=>s+(r.stargazers_count||0),0):"—",
+        since:u.created_at?new Date(u.created_at).getUTCFullYear():"—"};
+      try{sessionStorage.setItem("ynubo:gh",JSON.stringify({t:Date.now(),v}))}catch(e){}
+      paintGh(v);
+    }).catch(()=>{});
+
+    fetch("https://raw.githubusercontent.com/ynubo/ynubo/stats/data/uptime.json")
+      .then(r=>r.ok?r.json():null).then(d=>{
+        const checks=Array.isArray(d&&d.checks)?d.checks.slice(-48):[];
+        if(!checks.length) return;
+        const ok=checks.filter(c=>c.ok).length,last=checks[checks.length-1];
+        const up=live.querySelector("[data-uptime]");
+        if(up) up.textContent=Math.round(ok/checks.length*100)+"%";
+        const ping=live.querySelector("[data-ping]");
+        if(ping) ping.textContent=last.ms+" мс";
+        const st=live.querySelector("[data-site]");
+        if(st) st.textContent=last.ok?"онлайн":"молчит";
+        const bars=live.querySelector("[data-bars]");
+        if(bars) bars.innerHTML='<i class="empty"></i>'.repeat(Math.max(0,48-checks.length))
+          +checks.map(c=>'<i'+(c.ok?"":' class="off"')+'></i>').join("");
+      }).catch(()=>{});
+  }
+
+  /* ---------- discord: последний раз в сети ---------- */
+  const dc=$("[data-discord-card]");
+  if(dc){
+    const big=dc.querySelector("[data-discord-state]");
+    const note=dc.querySelector("[data-discord-note]");
+    const dot=dc.querySelector("[data-discord-dot]");
+    const ago=iso=>{
+      if(!iso) return null;
+      const s=Math.max(0,(Date.now()-Date.parse(iso))/1000);
+      if(s<90) return "только что";
+      const m=Math.round(s/60);
+      if(m<60) return m+" мин назад";
+      const h=Math.round(m/60);
+      if(h<24) return h+" ч назад";
+      return Math.round(h/24)+" дн назад";
+    };
+    fetch("https://raw.githubusercontent.com/ynubo/ynubo/presence/data/discord.json")
+      .then(r=>r.ok?r.json():null).then(d=>{
+        if(!d) return;
+        const label={online:"в сети",idle:"отошёл",dnd:"не беспокоить"};
+        if(d.ok===false){
+          if(big) big.textContent="—";
+          if(note) note.textContent="нет данных";
+          if(dot) dot.classList.add("off");
+          return;
+        }
+        if(d.online){
+          if(big) big.textContent=label[d.status]||"в сети";
+          if(note) note.textContent="discord · сейчас";
+          if(dot) dot.classList.remove("off");
+        }else{
+          const a=ago(d.lastOnline);
+          if(big) big.textContent=a?a.replace(/ назад$/,""):"—";
+          if(note) note.textContent=a?"последний раз в сети":"нет данных";
+          if(dot) dot.classList.add("off");
+        }
+      }).catch(()=>{});
+  }
+
   /* ---------- реакции ---------- */
   const reactBox=$("[data-reactions]");
   if(reactBox){

@@ -39,7 +39,7 @@
     <section class="hero">
       <div>
         <p class="badge"><span class="pulse" aria-hidden="true"></span>open to talk · rust / агент</p>
-        <h1 class="name">ynu<span class="outline">bo</span><span class="bang">!</span></h1>
+        <h1 class="name">ynubo<span class="dot">.</span></h1>
         <p class="lead">Агент в боте <b>Айрис | Чат-менеджер</b>. Ковыряю Rust и иногда стримлю. Работаю с людьми в чатах — спокойно и по делу.</p>
         <div class="cta">
           <a class="btn solid" href="https://t.me/airis_cm_bot" target="_blank" rel="noopener">
@@ -48,7 +48,7 @@
           <a class="btn" href="https://twitch.tv/ynuboq" target="_blank" rel="noopener">
             <svg class="ic" aria-hidden="true"><use href="#i-twitch"/></svg>Twitch
           </a>
-          <a class="btn grad" href="https://instagram.com/ynu.bo" target="_blank" rel="noopener">
+          <a class="btn" href="https://instagram.com/ynu.bo" target="_blank" rel="noopener">
             <svg class="ic" aria-hidden="true"><use href="#i-instagram"/></svg>@ynu.bo
           </a>
           <a class="btn" href="#links">
@@ -119,6 +119,31 @@
           <a class="panel-link" href="https://t.me/airis_cm_bot" target="_blank" rel="noopener">
             <svg class="ic" aria-hidden="true"><use href="#i-send"/></svg> @airis_cm_bot
           </a>
+        </article>
+
+        <article class="panel span-4 live-panel" data-live aria-label="Живая статистика">
+          <div class="live">
+            <div>
+              <p class="meta">github</p>
+              <div class="live-nums">
+                <div><b data-gh="repos">4</b><span>репозитории</span></div>
+                <div><b data-gh="stars">0</b><span>звёзды</span></div>
+                <div><b data-gh="since">2026</b><span>на гитхабе с</span></div>
+              </div>
+            </div>
+            <div>
+              <p class="meta">сайт / аптайм</p>
+              <p class="live-time"><b data-uptime>—</b><span>по последним проверкам</span></p>
+              <p class="live-sub"><span data-site>онлайн</span> · отклик <b data-ping>—</b></p>
+              <div class="live-bars" data-bars aria-hidden="true"></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel span-2 discord-panel" data-discord-card aria-label="Статус в Discord">
+          <p class="meta">discord</p>
+          <p class="discord-big" data-discord-state>—</p>
+          <p class="discord-note"><span class="dot-live off" data-discord-dot aria-hidden="true"></span><span data-discord-note>нет данных</span></p>
         </article>
       </div>
     </section>
@@ -195,7 +220,7 @@
     </section>
 
     <footer class="foot">
-      <p>&copy; 2026 ynubo · <span style="color:var(--rust)">cargo build --release</span></p>
+      <p>&copy; 2026 ynubo · cargo build --release</p>
       <p>без cookies · <a href="/about/#privacy">приватность</a> · <a href="https://github.com/ynubo/ynubo.github.io">исходники</a></p>
     </footer>
   </main>

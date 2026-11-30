@@ -46,7 +46,7 @@
       <div class="profile">
         <div class="ava-ring"><img src="https://i.ibb.co/5gjqPwNk/photo-2026-08-26-13-14-52.jpg" alt="ynubo" width="104" height="104"></div>
         <div>
-          <h3>ynubo <span style="color:var(--rust)">/</span> @ynu.bo</h3>
+          <h3>ynubo <span style="color:var(--muted)">/</span> @ynu.bo</h3>
           <p>агент · чат-менеджер · Айрис. @airis_cm_bot, #агент3. Люблю минимализм, Rust и спокойные чаты.</p>
           <div class="tags">
             <span class="chip hot">#агент3</span>
@@ -98,10 +98,28 @@
         <span class="kicker">02 / стек</span>
         <h2 id="stack">Инструменты</h2>
       </div>
-      <div class="stack">
-        <span class="chip">Rust</span><span class="chip">Git</span><span class="chip">teloxide</span>
-        <span class="chip">Telegram</span>
-      </div>
+      <ul class="levels">
+        <li>
+          <span class="lvl-name">Rust <em>1.100</em></span>
+          <span class="lvl-what">боты, CLI</span>
+          <span class="lvl" role="img" aria-label="уровень 3 из 5"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>
+        </li>
+        <li>
+          <span class="lvl-name">teloxide <em>0.13</em></span>
+          <span class="lvl-what">Telegram-боты</span>
+          <span class="lvl" role="img" aria-label="уровень 2 из 5"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>
+        </li>
+        <li>
+          <span class="lvl-name">Git <em>2.56</em></span>
+          <span class="lvl-what">версии, деплой</span>
+          <span class="lvl" role="img" aria-label="уровень 3 из 5"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>
+        </li>
+        <li>
+          <span class="lvl-name">Telegram Bot API</span>
+          <span class="lvl-what">боты, каналы</span>
+          <span class="lvl" role="img" aria-label="уровень 3 из 5"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span>
+        </li>
+      </ul>
     </section>
 
     <section class="section" aria-labelledby="find">
@@ -160,12 +178,14 @@
           <p>Сайт не ставит cookies, не показывает рекламу и не собирает профиль. Выбранная тема хранится только в твоём браузере.</p>
           <p>Просмотры считает GoatCounter — без cookies и без персональных данных, только общая цифра.</p>
           <p>Реакции на главной сохраняются только в твоём браузере (localStorage). Они не отправляются на сервер и никому не видны.</p>
+          <p>Часы и живые цифры на главной считаются в браузере. Числа GitHub и аптайм сайта подтягиваются с api.github.com и raw.githubusercontent.com — без cookies и без идентификаторов.</p>
+          <p>Статус Discord берётся из публичного файла в ветке presence: видно только «в сети» и время последней проверки, когда я был онлайн. Историю сообщений, серверы и переписку это не открывает.</p>
         </div>
       </div>
     </section>
 
     <footer class="foot">
-      <p>&copy; 2026 ynubo · <span style="color:var(--rust)">cargo build --release</span></p>
+      <p>&copy; 2026 ynubo · cargo build --release</p>
       <p>написать: <a href="https://t.me/ynubo">@ynubo</a> · <a href="/">на главную</a></p>
     </footer>
   </main>
