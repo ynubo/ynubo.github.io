@@ -106,6 +106,10 @@ html.is-leaving main.shell{animation:pageOut .24s var(--ease) both;pointer-event
 .name .dot{color:var(--rust)}
 .lead{max-width:44ch;margin-top:22px;font-size:clamp(16px,1.45vw,19px);line-height:1.6;color:var(--muted)}
 .lead b{color:var(--fg);font-weight:600}
+.lead a,.now-list a{border-bottom:1px solid var(--line-strong);transition:border-color .2s}
+.lead a:hover,.now-list a:hover{border-color:var(--fg)}
+a.chip{display:inline-flex}
+a.chip:hover{opacity:.85}
 .cta{display:flex;flex-wrap:wrap;gap:9px;margin-top:26px}
 .btn{display:inline-flex;align-items:center;gap:9px;min-height:43px;padding:0 18px;
   border:1px solid var(--line-strong);border-radius:999px;background:var(--panel);
