@@ -260,7 +260,7 @@ a.chip:hover{opacity:.85}
   letter-spacing:-.05em;margin-bottom:8px}
 .profile p{font-size:13.5px;line-height:1.6;color:var(--muted)}
 .profile .tags{margin-top:12px}
-.highlights{display:flex;gap:40px;overflow-x:auto;margin-top:20px;padding:4px 8px 10px;scrollbar-width:none}
+.highlights{display:flex;gap:24px;overflow-x:auto;margin-top:20px;padding:4px 8px 10px;scrollbar-width:none}
 .highlights::-webkit-scrollbar{display:none}
 .highlight{flex:none;display:flex;flex-direction:column;align-items:center;gap:7px;
   width:76px;font-family:var(--f-mono);font-size:9.5px;color:var(--muted);text-align:center}
