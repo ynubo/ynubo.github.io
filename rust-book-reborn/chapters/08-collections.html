@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 8. Коллекции — Rust понятно</title>
+  <meta name="description" content="Коллекции Rust: векторы Vec<T>, строки String и хеш-таблицы HashMap<K, V>. Создание, изменение, чтение, владение и типичные ошибки.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="08-collections">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 8</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 8 <span class="dot"></span> 3-е издание <span class="dot"></span> ~30 мин</div>
+          <h1>Коллекции</h1>
+          <p class="lead">Массив хорош, когда размер известен заранее. Но в реальных программах данные часто растут, меняются и ищутся по ключу. Для этого стандартная библиотека даёт три главные коллекции: <strong>вектор</strong> <code>Vec&lt;T&gt;</code>, <strong>строку</strong> <code>String</code> и <strong>хеш-таблицу</strong> <code>HashMap&lt;K, V&gt;</code>. Все они хранят данные в куче и умеют расти.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 30 мин чтения</span>
+            <span class="chip">Уровень: новичок</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><code>Vec&lt;T&gt;</code> — растущий массив однотипных значений: <code>vec![1, 2, 3]</code> или <code>Vec::new()</code>; добавление — <code>push</code>.</li>
+            <li>К элементам обращаются по индексу <code>&amp;v[2]</code> (при выходе за границы — паника) или через <code>v.get(2)</code>, который возвращает <code>Option&lt;&amp;T&gt;</code>.</li>
+            <li>Нельзя изменять вектор, пока существует ссылка на его элемент: <code>push</code> может перераспределить память. Перебор — <code>for i in &amp;v</code> и <code>for i in &amp;mut v</code>.</li>
+            <li>Чтобы в одном векторе хранить разные типы, заворачивают их в варианты перечисления.</li>
+            <li><code>String</code> — обёртка над <code>Vec&lt;u8&gt;</code> с гарантией UTF-8. Строки растут через <code>push_str</code> и <code>push</code>, склеиваются через <code>+</code> или <code>format!</code>. Индексировать строку числом нельзя: байт, символ и «буква» — разные вещи. Для обхода есть <code>chars()</code> и <code>bytes()</code>.</li>
+            <li><code>HashMap&lt;K, V&gt;</code> хранит пары «ключ — значение» и даёт быстрый поиск по ключу. <code>get</code> возвращает <code>Option&lt;&amp;V&gt;</code>, <code>entry(key).or_insert(val)</code> добавляет значение, только если ключа ещё нет. Порядок обхода не определён.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="vektory" data-keywords="вектор vector Vec vec! push pop индекс index get Option границы panic паника E0502 заимствование перебор for &amp;v &amp;mut v SpreadsheetCell перечисление разные типы коллекции куча heap drop">Векторы</h2>
+
+        <p><code>Vec&lt;T&gt;</code> (вектор) — это массив, который умеет расти. Он хранит значения одного типа <strong>рядом</strong> в памяти. Подходит для списка строк файла, цен в корзине, результатов измерений — всего, где элементов много и заранее их число неизвестно.</p>
+
+        <h3>Создание вектора</h3>
+        <p>Пустой вектор создают функцией <code>Vec::new</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v: Vec&lt;i32&gt; = Vec::new();
+}</code></pre>
+
+        <p>Аннотация типа здесь обязательна: значений ещё нет, и компилятор не знает, что вы собираетесь хранить. Чаще вектор создают сразу со значениями — макросом <code>vec!</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v = vec![1, 2, 3];
+}</code></pre>
+
+        <p>Тип <code>Vec&lt;i32&gt;</code> выводится из значений автоматически (целые по умолчанию — <code>i32</code>). Скобки <code>&lt;T&gt;</code> — обобщённый параметр типа; подробно о нём в главе 10. Пока достаточно знать, что <code>Vec&lt;i32&gt;</code>, <code>Vec&lt;String&gt;</code> и <code>Vec&lt;f64&gt;</code> — разные типы.</p>
+
+        <h3>Изменение вектора</h3>
+        <p>Чтобы добавить элементы, вектор должен быть изменяемым (<code>mut</code>), а элементы добавляет метод <code>push</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut v = Vec::new();
+
+    v.push(5);
+    v.push(6);
+    v.push(7);
+    v.push(8);
+}</code></pre>
+
+        <p>Тип элементов <code>i32</code> компилятор выводит по первому <code>push</code>, поэтому аннотация не нужна.</p>
+
+        <h3>Чтение элементов</h3>
+        <p>Есть два способа добраться до значения в векторе — индекс и метод <code>get</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v = vec![1, 2, 3, 4, 5];
+
+    let third: &amp;i32 = &amp;v[2];
+    println!("The third element is {third}");
+
+    let third: Option&lt;&amp;i32&gt; = v.get(2);
+    match third {
+        Some(third) =&gt; println!("The third element is {third}"),
+        None =&gt; println!("There is no third element."),
+    }
+}</code></pre>
+
+        <p>Индексация начинается с нуля, поэтому третий элемент — <code>v[2]</code>. Квадратные скобки дают ссылку <code>&amp;T</code>, а <code>get</code> возвращает <code>Option&lt;&amp;T&gt;</code>, который удобно обрабатывать через <code>match</code>.</p>
+
+        <p>Зачем два способа? Они по-разному ведут себя при выходе за границы:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v = vec![1, 2, 3, 4, 5];
+
+    let does_not_exist = &amp;v[100];  // паника
+    let does_not_exist = v.get(100); // None
+}</code></pre>
+
+        <ul>
+          <li><code>&amp;v[100]</code> паникует: элемента с индексом 100 нет, а вернуть «что-то» нельзя.</li>
+          <li><code>v.get(100)</code> возвращает <code>None</code> и не роняет программу.</li>
+        </ul>
+
+        <p>Индексация уместна, когда выход за границы — ошибка в коде, которую лучше поймать сразу. <code>get</code> — когда индекс приходит извне: например, его ввёл пользователь. Тогда <code>None</code> можно обработать и попросить ввести число заново, вместо того чтобы ронять программу из-за опечатки.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Ссылка и изменение не уживаются</p>
+          <p>Пока у вас есть ссылка на элемент вектора, изменять сам вектор нельзя. Компилятор выдаст <code>E0502: cannot borrow `v` as mutable because it is also borrowed as immutable</code>. Причина — перераспределение памяти: элементы лежат подряд, и при нехватке места <code>push</code> может выделить новый блок и перенести туда старые элементы. Ссылка на первый элемент тогда указывала бы на освобождённую память. Правила заимствования не дают этому случиться.</p>
+        </div>
+
+        <pre data-lang="rust" data-title="не скомпилируется"><code>fn main() {
+    let mut v = vec![1, 2, 3, 4, 5];
+
+    let first = &amp;v[0];
+
+    v.push(6); // ошибка: v заимствован как изменяемый, пока жива first
+
+    println!("The first element is: {first}");
+}</code></pre>
+
+        <h3>Перебор элементов</h3>
+        <p>Чтобы пройти по всем элементам по очереди, используют <code>for</code> — он получает неизменяемые ссылки:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v = vec![100, 32, 57];
+    for i in &amp;v {
+        println!("{i}");
+    }
+}</code></pre>
+
+        <p>А если вектор изменяемый и элементы надо поменять, перебирают <code>&amp;mut v</code>. Здесь <code>*</code> разыменовывает ссылку, чтобы добраться до значения:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut v = vec![100, 32, 57];
+    for i in &amp;mut v {
+        *i += 50;
+    }
+}</code></pre>
+
+        <p>Перебор безопасен по тем же правилам заимствования: <code>for</code> держит заимствование вектора на время цикла, поэтому вставить или удалить элемент внутри такого цикла не получится — компилятор не пропустит.</p>
+
+        <h3>Разные типы в одном векторе</h3>
+        <p>«Вектор хранит значения одного типа» верно, но это ограничение обходится с помощью перечисления: все его варианты — один и тот же тип.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    enum SpreadsheetCell {
+        Int(i32),
+        Float(f64),
+        Text(String),
+    }
+
+    let row = vec![
+        SpreadsheetCell::Int(3),
+        SpreadsheetCell::Text(String::from("blue")),
+        SpreadsheetCell::Float(10.12),
+    ];
+}</code></pre>
+
+        <p>Строка таблицы содержит и целое, и дробное число, и строку — но все элементы имеют тип <code>SpreadsheetCell</code>. Компилятор знает размер каждого варианта и может проверить операции над элементами через <code>match</code>.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> А если набор типов неизвестен?</p>
+          <p>Перечисление работает, когда все возможные типы известны заранее. Если программа получает типы только во время выполнения, понадобится <strong>трейт-объект</strong> — о нём в главе 18.</p>
+        </div>
+
+        <h3>Вектор освобождается вместе с элементами</h3>
+        <p>Когда вектор выходит из области видимости, он удаляется вместе со всем содержимым:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    {
+        let v = vec![1, 2, 3, 4];
+
+        // работаем с v
+    } // &lt;- v выходит из области видимости и освобождается здесь
+}</code></pre>
+
+        <p>Borrow checker гарантирует, что ссылки на содержимое вектора не переживут сам вектор. В документации <code>Vec&lt;T&gt;</code> много полезных методов: например, <code>pop</code> убирает и возвращает последний элемент.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Действие</th><th>Код</th><th>Результат</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Создать пустой</td><td><code>let v: Vec&lt;i32&gt; = Vec::new();</code></td><td>Вектор без элементов</td></tr>
+              <tr><td>Создать со значениями</td><td><code>let v = vec![1, 2, 3];</code></td><td><code>Vec&lt;i32&gt;</code> из трёх элементов</td></tr>
+              <tr><td>Добавить</td><td><code>v.push(4);</code></td><td>Нужен <code>mut</code></td></tr>
+              <tr><td>Прочитать по индексу</td><td><code>&amp;v[2]</code></td><td><code>&amp;T</code>; паника при выходе за границы</td></tr>
+              <tr><td>Безопасно прочитать</td><td><code>v.get(2)</code></td><td><code>Option&lt;&amp;T&gt;</code></td></tr>
+              <tr><td>Перебрать</td><td><code>for x in &amp;v</code>, <code>for x in &amp;mut v</code></td><td>Ссылки на элементы</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="quiz">
+          <summary>Что напечатает <code>let v = vec![10, 20, 30]; println!("{}", v[1]);</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>20</code>. Индексы начинаются с нуля, поэтому <code>v[1]</code> — второй элемент.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>let first = &amp;v[0]; v.push(6); println!("{first}");</code> не компилируется?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Пока жива неизменяемая ссылка <code>first</code>, вектор нельзя заимствовать как изменяемый. К тому же <code>push</code> может перераспределить память, и <code>first</code> стал бы висячей ссылкой. Компилятор возвращает <code>E0502</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Как положить в один вектор <code>i32</code>, <code>f64</code> и <code>String</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Объявить перечисление с вариантами <code>Int(i32)</code>, <code>Float(f64)</code>, <code>Text(String)</code> и хранить <code>Vec&lt;этого перечисления&gt;</code>. Все варианты принадлежат одному типу, поэтому вектор остаётся однородным.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что вернёт <code>vec![1, 2, 3].get(10)</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>None</code>. Метод <code>get</code> не паникует при неверном индексе, а возвращает <code>Option</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="stroki" data-keywords="строка String &amp;str строковый срез UTF-8 bytes байты char скалярное значение Unicode графема grapheme cluster push_str push + format! to_string String::from индексация E0277 срез строки char boundary chars bytes на границе символа">Строки</h2>
+
+        <p>Со строками в Rust обычно спотыкаются по трём причинам: Rust предпочитает показывать возможные ошибки, строка сложнее, чем кажется, а кодировка — UTF-8. Разберёмся по порядку.</p>
+
+        <h3>Что такое строка в Rust</h3>
+        <p>В самом языке есть один строковый тип — срез <code>str</code>, который почти всегда встречается в заимствованной форме <code>&amp;str</code>. Строковые литералы вроде <code>"hello"</code> хранятся прямо в бинарном файле программы и имеют тип <code>&amp;str</code>.</p>
+
+        <p>А тип <code>String</code> — уже из стандартной библиотеки. Это <strong>владеющая</strong>, изменяемая, растущая строка в кодировке UTF-8. Когда говорят «строки в Rust», могут иметь в виду и <code>String</code>, и <code>&amp;str</code> — оба типа широко используются.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th></th><th><code>String</code></th><th><code>&amp;str</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Владение</td><td>Владеет данными в куче</td><td>Заимствует чужие данные</td></tr>
+              <tr><td>Размер</td><td>Может расти</td><td>Фиксированный срез</td></tr>
+              <tr><td>Изменяемость</td><td>Да, если есть <code>mut</code></td><td>Нет</td></tr>
+              <tr><td>Кодировка</td><td>UTF-8</td><td>UTF-8</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Создание строки</h3>
+        <p>С <code>String</code> работают почти так же, как с <code>Vec&lt;T&gt;</code>: внутри это обёртка над вектором байт с дополнительными гарантиями.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::new();               // пустая строка
+    let s = "initial contents".to_string();  // из литерала
+    let s = String::from("initial contents"); // то же самое
+}</code></pre>
+
+        <p><code>to_string</code> доступен у любого типа, реализующего трейт <code>Display</code>. <code>String::from</code> и <code>to_string</code> делают одно и то же — выбирайте по вкусу.</p>
+
+        <p>Строки в UTF-8, поэтому внутри может быть текст на любом языке:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>let hello = String::from("Привет");
+let hello = String::from("こんにちは");
+let hello = String::from("Hello");</code></pre>
+
+        <h3>Изменение строки</h3>
+        <p>Строку можно растить, добавлять в конец срезы и символы, склеивать с другой строкой.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("foo");
+    s.push_str("bar");   // s == "foobar"
+    s.push('!');         // s == "foobar!"
+}</code></pre>
+
+        <p><code>push_str</code> принимает <code>&amp;str</code> и не забирает владение аргументом:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>let mut s1 = String::from("foo");
+let s2 = "bar";
+s1.push_str(s2);
+println!("s2 is {s2}"); // s2 всё ещё доступна</code></pre>
+
+        <p>Склейка через <code>+</code> выглядит невинно, но у неё есть последствия:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>let s1 = String::from("Hello, ");
+let s2 = String::from("world!");
+let s3 = s1 + &amp;s2; // s1 перемещена и больше недоступна</code></pre>
+
+        <p>Дело в сигнатуре метода <code>add</code>, который стоит за оператором <code>+</code>:</p>
+
+        <pre data-lang="rust" data-title="сигнатура"><code>fn add(self, s: &amp;str) -&gt; String</code></pre>
+
+        <ul>
+          <li><code>self</code> без <code>&amp;</code> означает, что <code>+</code> <strong>забирает владение</strong> левым операндом: <code>s1</code> перемещается и больше не используется.</li>
+          <li>Справа ожидается <code>&amp;str</code>, поэтому <code>s2</code> передаётся по ссылке. <code>&amp;String</code> превращается в <code>&amp;str</code> автоматически (deref coercion, подробнее в главе 15).</li>
+        </ul>
+
+        <p>Для нескольких строк <code>+</code> становится неудобным. На помощь приходит макрос <code>format!</code>:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>let s1 = String::from("tic");
+let s2 = String::from("tac");
+let s3 = String::from("toe");
+
+let s = format!("{s1}-{s2}-{s3}"); // "tic-tac-toe"</code></pre>
+
+        <p><code>format!</code> работает как <code>println!</code>, только возвращает <code>String</code> вместо печати. Он не забирает владение аргументами — после него <code>s1</code>, <code>s2</code> и <code>s3</code> по-прежнему доступны.</p>
+
+        <h3>Почему строку нельзя индексировать</h3>
+        <p>В других языках <code>s[0]</code> — обычное дело. В Rust это ошибка:</p>
+
+        <pre data-lang="rust" data-title="не скомпилируется"><code>fn main() {
+    let s1 = String::from("hi");
+    let h = s1[0];
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0277]: the type `str` cannot be indexed by `{integer}`
+ --&gt; src/main.rs:3:16
+  |
+3 |     let h = s1[0];
+  |                ^ string indices are ranges of `usize`
+  |
+  = help: the trait `SliceIndex&lt;str&gt;` is not implemented for `{integer}`
+  = note: you can use `.chars().nth()` or `.bytes().nth()`
+          for more information, see chapter 8 in The Book</code></pre>
+
+        <p>Причина в том, как строка хранится: это <code>Vec&lt;u8&gt;</code> с гарантией, что байты образуют корректный UTF-8. Индекс указывал бы на <strong>байт</strong>, а не на символ. Рассмотрим строки <code>"Hola"</code> и <code>"Здравствуйте"</code>:</p>
+
+        <ul>
+          <li><code>"Hola"</code> — 4 байта: каждая латинская буква занимает 1 байт.</li>
+          <li><code>"Здравствуйте"</code> — 12 букв, но <strong>24 байта</strong>: каждая кириллическая буква занимает 2 байта.</li>
+        </ul>
+
+        <p>Поэтому байт с индексом 0 строки <code>"Здравствуйте"</code> — это <code>208</code>, первый байт буквы «З», а вовсе не сама буква. Вернуть <code>208</code> в ответ на просьбу «дай первый символ» — почти наверняка не то, что ожидал пользователь. Да и для <code>"hi"</code> байт <code>104</code> — не то же самое, что символ <code>'h'</code>.</p>
+
+        <p>Чтобы не отдавать неожиданные значения и не порождать ошибки, которые всплывут позже, Rust просто запрещает индексацию строк. Ещё одна причина — производительность: индексация должна выполняться за <code>O(1)</code>, а чтобы найти <em>n</em>-й символ в UTF-8, пришлось бы пройти строку с начала.</p>
+
+        <h3>Байты, скалярные значения и графемы</h3>
+        <p>С точки зрения Rust у строки три разных представления. Возьмём слово на хинди «नमस्ते»:</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Представление</th><th>Что видим</th><th>Сколько</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Байты (<code>u8</code>)</td><td><code>[224, 164, 168, 224, 164, 174, 224, 164, 184, 224, 165, 141, 224, 164, 164, 224, 165, 135]</code></td><td>18 байт</td></tr>
+              <tr><td>Скалярные значения Unicode (<code>char</code>)</td><td><code>['न', 'म', 'स', '्', 'त', 'े']</code></td><td>6 значений, но 4-е и 6-е — диакритика, а не буквы</td></tr>
+              <tr><td>Графемы (графемные кластеры)</td><td><code>["न", "म", "स्", "ते"]</code></td><td>4 привычные «буквы»</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Rust даёт доступ к разным представлениям, чтобы программа сама выбрала подходящее для своей задачи.</p>
+
+        <h3>Срезы строк</h3>
+        <p>Если очень нужно вырезать кусок строки, укажите <strong>диапазон байт</strong>: компилятор напомнит, что вы имеете дело именно с байтами.</p>
+
+        <pre data-lang="rust" data-title="пример"><code>let hello = "Здравствуйте";
+let s = &amp;hello[0..4]; // "Зд" — первые 4 байта</code></pre>
+
+        <p>Границы среза обязаны попадать на границу символа. Попытка взять <code>&amp;hello[0..1]</code> приведёт к панике во время выполнения:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>thread 'main' panicked at src/main.rs:4:19:
+end byte index 1 is not a char boundary; it is inside 'З' (bytes 0..2 of string)</code></pre>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Срезы строк — с осторожностью</p>
+          <p>Диапазон задаётся в байтах. Если граница разрежет многобайтовый символ, программа упадёт. Берите срезы либо по известным границам (например, до ASCII-разделителя), либо работайте через <code>chars()</code>.</p>
+        </div>
+
+        <h3>Перебор символов и байтов</h3>
+        <p>Лучший способ работать со строкой по частям — явно сказать, что вам нужно: символы или байты.</p>
+
+        <pre data-lang="rust" data-title="пример"><code>for c in "Зд".chars() {
+    println!("{c}"); // З, затем д
+}
+
+for b in "Зд".bytes() {
+    println!("{b}"); // 208, 151, 208, 180
+}</code></pre>
+
+        <p><code>chars()</code> возвращает скалярные значения Unicode (<code>char</code>). <code>bytes()</code> — сырые байты; помните, что один символ может занимать несколько байтов.</p>
+
+        <p>А графемные кластеры стандартная библиотека не выделяет — это сложно и зависит от языка. Если нужно, ищите подходящий крейт на crates.io. Для практических задач строк часто хватает методов вроде <code>contains</code> (поиск подстроки) и <code>replace</code> (замена).</p>
+
+        <details class="quiz">
+          <summary>Сколько байт занимает строка <code>"Здравствуйте"</code> и почему?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>24 байта. В ней 12 символов, и каждый символ кириллицы в UTF-8 занимает 2 байта.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что произойдёт при выполнении <code>let s = &amp;"Здравствуйте"[0..1];</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Паника во время выполнения (в 3-м издании книги приведено именно такое поведение). Байт с индексом 1 находится внутри символа «З», то есть не является границей символа. Срез <code>&amp;"Здравствуйте"[0..2]</code> дал бы <code>"З"</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему после <code>let s3 = s1 + &amp;s2;</code> нельзя использовать <code>s1</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Оператор <code>+</code> вызывает метод <code>add(self, s: &amp;str) -&gt; String</code>, который забирает <code>self</code> во владение. Значит, <code>s1</code> перемещается в вызов и становится недоступной. Правая часть <code>&amp;s2</code> при этом остаётся доступной, потому что передана по ссылке.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Чем <code>chars()</code> отличается от <code>bytes()</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>chars()</code> перебирает скалярные значения Unicode (<code>char</code>), а <code>bytes()</code> — отдельные байты UTF-8. Для кириллицы один <code>char</code> — это обычно 2 байта, поэтому количество итераций различается.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="hesh-tablicy" data-keywords="HashMap хеш-таблица hash map ключ значение key value insert get Option entry or_insert владение keys values copied unwrap_or SipHash DoS BuildHasher коллекции словарь split_whitespace счётчик слов">Хеш-таблицы</h2>
+
+        <p><code>HashMap&lt;K, V&gt;</code> хранит пары «ключ типа <code>K</code> — значение типа <code>V</code>» и находит значение по ключу. В других языках это называют словарём, ассоциативным массивом, объектом или просто «мапой».</p>
+
+        <p>Вектор ищет по индексу, а хеш-таблица — по ключу любого типа. Пример из игры: имя команды → её счёт.</p>
+
+        <h3>Создание и заполнение</h3>
+        <p>Тип <code>HashMap</code> не в prelude, поэтому его импортируют явно:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::collections::HashMap;
+
+fn main() {
+    let mut scores = HashMap::new();
+
+    scores.insert(String::from("Blue"), 10);
+    scores.insert(String::from("Yellow"), 50);
+}</code></pre>
+
+        <p>Ключи и значения, как и в векторе, однотипны: здесь все ключи — <code>String</code>, все значения — <code>i32</code>. Данные лежат в куче. Встроенного макроса вроде <code>vec!</code> для хеш-таблиц нет.</p>
+
+        <h3>Чтение значения</h3>
+        <p>Метод <code>get</code> принимает ключ (можно ссылку) и возвращает <code>Option&lt;&amp;V&gt;</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::collections::HashMap;
+
+fn main() {
+    let mut scores = HashMap::new();
+    scores.insert(String::from("Blue"), 10);
+    scores.insert(String::from("Yellow"), 50);
+
+    let team_name = String::from("Blue");
+    let score = scores.get(&amp;team_name).copied().unwrap_or(0);
+    println!("{score}"); // 10
+}</code></pre>
+
+        <p>Разберём цепочку: <code>get</code> даёт <code>Option&lt;&amp;i32&gt;</code>, <code>copied()</code> превращает его в <code>Option&lt;i32&gt;</code>, а <code>unwrap_or(0)</code> возвращает <code>0</code>, если команды нет в таблице.</p>
+
+        <p>Обойти все пары можно циклом <code>for</code>:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>for (key, value) in &amp;scores {
+    println!("{key}: {value}");
+}</code></pre>
+
+        <p>Порядок вывода будет <strong>произвольным</strong> — например, сначала <code>Yellow</code>, потом <code>Blue</code>. Хеш-таблица не хранит пары в порядке добавления.</p>
+
+        <h3>Владение ключами и значениями</h3>
+        <p>Типы, реализующие <code>Copy</code> (например, <code>i32</code>), копируются внутрь таблицы. Владеющие типы вроде <code>String</code> <strong>перемещаются</strong>: после <code>insert</code> таблица становится их владельцем.</p>
+
+        <pre data-lang="rust" data-title="пример"><code>let field_name = String::from("Favorite color");
+let field_value = String::from("Blue");
+
+let mut map = HashMap::new();
+map.insert(field_name, field_value);
+
+// field_name и field_value здесь уже недоступны — они перемещены в map</code></pre>
+
+        <p>Если положить в таблицу ссылки, значения не перемещаются, но тогда эти данные должны жить как минимум столько же, сколько таблица. Об этом — в главе 10 о временах жизни.</p>
+
+        <h3>Обновление таблицы</h3>
+        <p>У каждого ключа в таблице может быть только одно значение. При вставке существующего ключа возможны три стратегии.</p>
+
+        <p><strong>1. Перезаписать значение.</strong> Новое значение заменяет старое:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>let mut scores = HashMap::new();
+scores.insert(String::from("Blue"), 10);
+scores.insert(String::from("Blue"), 25);
+
+println!("{scores:?}"); // {"Blue": 25}</code></pre>
+
+        <p><strong>2. Добавить, только если ключа ещё нет.</strong> Для этого есть метод <code>entry</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>let mut scores = HashMap::new();
+scores.insert(String::from("Blue"), 10);
+
+scores.entry(String::from("Yellow")).or_insert(50);
+scores.entry(String::from("Blue")).or_insert(50);
+
+println!("{scores:?}"); // {"Yellow": 50, "Blue": 10}</code></pre>
+
+        <p><code>entry(key)</code> возвращает перечисление <code>Entry</code>: «значение есть» или «значения нет». Метод <code>or_insert(val)</code> вставляет <code>val</code>, если ключа нет, и возвращает <strong>изменяемую ссылку</strong> на значение в любом случае. Получается и короче ручной проверки, и дружелюбнее к borrow checker.</p>
+
+        <p><strong>3. Обновить значение на основе старого.</strong> Классика — подсчёт слов в тексте:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>let text = "hello world wonderful world";
+
+let mut map = HashMap::new();
+
+for word in text.split_whitespace() {
+    let count = map.entry(word).or_insert(0);
+    *count += 1;
+}
+
+println!("{map:?}"); // {"world": 2, "hello": 1, "wonderful": 1}</code></pre>
+
+        <p><code>split_whitespace()</code> возвращает итератор по словам. <code>or_insert(0)</code> даёт <code>&amp;mut i32</code>: для нового слова вставляет <code>0</code>, для существующего — ссылку на текущий счётчик. Звёздочка <code>*</code> разыменовывает ссылку, чтобы увеличить само значение. Ссылка живёт только до конца итерации цикла, поэтому правила заимствования не нарушаются.</p>
+
+        <h3>Как считается хеш</h3>
+        <p>По умолчанию <code>HashMap</code> использует алгоритм <strong>SipHash</strong>, устойчивый к атакам типа «отказ в обслуживании» (DoS), основанным на коллизиях хешей. Это не самый быстрый хеш, но компромисс в пользу безопасности оправдан. Если профилирование покажет, что стандартный хеш слишком медленный, можно подключить другой <em>hasher</em> — тип, реализующий трейт <code>BuildHasher</code>. Готовые реализации многих алгоритмов есть на crates.io.</p>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Что попробовать</p>
+          <ul>
+            <li>По списку чисел найдите медиану и моду (чаще всего встречающееся значение).</li>
+            <li>Переведите строки на «поросячью латынь»: первую согласную перенесите в конец и добавьте <code>ay</code>; слова на гласную получают <code>hay</code> в конец. Не забудьте про UTF-8.</li>
+            <li>Сделайте текстовый интерфейс учёта сотрудников: «Add Amir to Sales» добавляет человека в отдел, а запрос печатает сотрудников отдела по алфавиту. Пригодятся <code>HashMap</code> и <code>Vec</code>.</li>
+          </ul>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Коллекция</th><th>Хранит</th><th>Поиск</th><th>Особенность</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Vec&lt;T&gt;</code></td><td>Однотипные значения подряд</td><td>По индексу</td><td>Порядок сохраняется</td></tr>
+              <tr><td><code>String</code></td><td>Текст UTF-8 (байты)</td><td>Поиск подстроки методами</td><td>Нельзя индексировать числом</td></tr>
+              <tr><td><code>HashMap&lt;K, V&gt;</code></td><td>Пары «ключ — значение»</td><td>По ключу</td><td>Порядок обхода произвольный</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="quiz">
+          <summary>Что сделает <code>scores.entry("Blue").or_insert(50);</code>, если ключ <code>"Blue"</code> уже есть со значением <code>10</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Ничего не изменит: значение <code>50</code> вставляется только при отсутствии ключа. Метод вернёт <code>&amp;mut 10</code>, но если им не пользоваться, таблица останется прежней.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему после <code>map.insert(name, value);</code> с переменными типа <code>String</code> их нельзя использовать?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>insert</code> забирает ключ и значение во владение, если тип не реализует <code>Copy</code>. Для <code>String</code> это перемещение, поэтому старые переменные становятся недействительными.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>В каком порядке <code>for (k, v) in &amp;map</code> обойдёт пары?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>В произвольном. Хеш-таблица не гарантирует порядок обхода, поэтому не стоит рассчитывать на то, что пары выведутся в порядке вставки.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что делает звёздочка в <code>*count += 1;</code> в примере подсчёта слов?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>count</code> имеет тип <code>&amp;mut i32</code> — это ссылка на счётчик в таблице. Звёздочка разыменовывает ссылку, чтобы изменить значение, на которое она указывает.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li><code>Vec&lt;T&gt;</code> хранит однотипные элементы, умеет расти, данные лежат в куче. <code>vec![]</code> создаёт вектор со значениями, <code>Vec::new()</code> — пустой.</li>
+            <li>Чтение: <code>&amp;v[i]</code> — ссылка или паника; <code>v.get(i)</code> — <code>Option&lt;&amp;T&gt;</code>. Пока живёт ссылка на элемент, менять вектор нельзя (<code>E0502</code>).</li>
+            <li>Для разных типов в одном векторе используйте перечисление: все его варианты — один тип.</li>
+            <li><code>String</code> — владеющая UTF-8 строка, внутри <code>Vec&lt;u8&gt;</code>. Растёт через <code>push_str</code>/<code>push</code>, склеивается через <code>+</code> (перемещает левый операнд) или <code>format!</code> (не забирает владение).</li>
+            <li>Индексация строк запрещена. Различайте байты, скалярные значения (<code>char</code>) и графемы. Срезы задаются в байтах и паникуют на границе символа. Для перебора — <code>chars()</code> и <code>bytes()</code>.</li>
+            <li><code>HashMap&lt;K, V&gt;</code> импортируют из <code>std::collections</code>. <code>get</code> даёт <code>Option&lt;&amp;V&gt;</code>, <code>entry(..).or_insert(..)</code> добавляет значение только для нового ключа. Порядок пар не определён.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Коллекции умеют расти, а значит, операции с ними могут завершиться неудачей: файл не открылся, число не разобралось, ключ не найден. Следующая глава — об <strong>обработке ошибок</strong>: <code>panic!</code>, <code>Result</code> и операторе <code>?</code>.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch08-00-common-collections.html" target="_blank" rel="noopener">The Rust Programming Language, глава 8</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

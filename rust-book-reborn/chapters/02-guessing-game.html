@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 2. Игра «Угадай число» — Rust понятно</title>
+  <meta name="description" content="Первая настоящая программа на Rust: ввод с клавиатуры, случайное число через крейт rand, match, цикл loop и обработка неверного ввода.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="02-guessing-game">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 2</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 2 <span class="dot"></span> 3-е издание <span class="dot"></span> ~22 мин</div>
+          <h1>Игра «Угадай число»</h1>
+          <p class="lead">Соберём настоящую программу целиком: она загадывает число, читает ввод с клавиатуры, сравнивает догадки и не останавливается, пока вы не угадаете. По ходу познакомимся с переменными, <code>match</code>, внешними крейтами и циклами.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 22 мин чтения</span>
+            <span class="chip">Уровень: новичок</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><code>let</code> создаёт переменные; по умолчанию они неизменяемые, <code>mut</code> разрешает менять значение.</li>
+            <li><code>io::stdin().read_line(&amp;mut guess)</code> читает строку с клавиатуры, а <code>String::new()</code> создаёт для неё пустую строку.</li>
+            <li>Многие операции возвращают <code>Result</code> — «успех или ошибка». <code>.expect("...")</code> при ошибке завершает программу с сообщением.</li>
+            <li>Случайное число даёт внешний крейт <code>rand</code>: <code>rand::rng().random_range(1..=100)</code>.</li>
+            <li><code>cmp</code> сравнивает значения и возвращает <code>Ordering::Less</code>, <code>Greater</code> или <code>Equal</code>, а <code>match</code> выбирает, что делать в каждом случае.</li>
+            <li><code>loop</code> повторяет код, <code>break</code> выходит из цикла, <code>continue</code> переходит к следующей итерации.</li>
+          </ul>
+        </div>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Почему строки в коде на английском</p>
+          <p>Текст, который программа печатает и читает, оставлен как в оригинале: так код проще сверять с документацией и сообщениями компилятора. В тексте главы мы переводим, что они значат.</p>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="zagadka" data-keywords="угадай число guessing game cargo new проект правила игра"><span class="h-num">2.1</span> Как устроена игра</h2>
+
+        <p>Правила простые:</p>
+        <ol>
+          <li>Программа загадывает целое число от 1 до 100.</li>
+          <li>Просит вас ввести догадку.</li>
+          <li>Отвечает: <em>Too small!</em> («Слишком мало!»), <em>Too big!</em> («Слишком много!») или <em>You win!</em> («Вы угадали!»).</li>
+          <li>После верной догадки выходит.</li>
+        </ol>
+        <p>Соберём игру по шагам: каждая версия программы становится чуть умнее. А подробно эти приёмы разберём в следующих главах.</p>
+
+        <h3>Создаём проект</h3>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo new guessing_game
+$ cd guessing_game</code></pre>
+        <p>Cargo создаст знакомую структуру: <code>Cargo.toml</code> с изданием 2024 и заготовку <code>src/main.rs</code> с «Hello, world!». Проверим:</p>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling guessing_game v0.1.0 (file:///projects/guessing_game)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+     Running `target/debug/guessing_game`
+Hello, world!</code></pre>
+        <p>Весь остальной код этой главы пишется в <code>src/main.rs</code>. Команда <code>cargo run</code> здесь особенно удобна: изменил код — сразу запустил и проверил.</p>
+
+        <!-- ============================================================ -->
+        <h2 id="vvod" data-keywords="stdin read_line String::new expect Result prelude use std::io &amp;mut ссылка println форматирование фигурные скобки placeholder читать ввод клавиатуры"><span class="h-num">2.2</span> Читаем догадку</h2>
+
+        <p>Для начала программа должна просто спросить догадку, прочитать строку с клавиатуры и показать её. Введите этот код в <code>src/main.rs</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::io;
+
+fn main() {
+    println!("Guess the number!");
+
+    println!("Please input your guess.");
+
+    let mut guess = String::new();
+
+    io::stdin()
+        .read_line(&mut guess)
+        .expect("Failed to read line");
+
+    println!("You guessed: {guess}");
+}</code></pre>
+
+        <p>Строк немного, но каждая на своём месте. Сначала общий смысл: подключаем ввод-вывод, печатаем приглашение, создаём строку, читаем в неё ответ пользователя и печатаем его. Теперь по частям.</p>
+
+        <h3>Подключаем ввод-вывод: <code>use std::io;</code></h3>
+        <p>Строка <code>use std::io;</code> делает модуль <code>io</code> (ввод-вывод) доступным по короткому имени. <code>std</code> — стандартная библиотека Rust. Часть её содержимого доступна в любой программе сразу: этот набор называется <strong>prelude</strong>. Всё остальное, что не попало в prelude, подключают через <code>use</code>. Без этой строки пришлось бы везде писать полное имя <code>std::io::stdin()</code>.</p>
+
+        <h3>Печатаем приглашение: <code>println!</code></h3>
+        <p>Два вызова <code>println!</code> уже знакомы по главе 1: они выводят текст и переводят строку. Пока программа просто здоровается и просит ввести догадку.</p>
+
+        <h3>Создаём переменную: <code>let mut guess = String::new();</code></h3>
+        <p>Ключевое слово <code>let</code> создаёт переменную. По умолчанию переменные в Rust <strong>неизменяемые</strong>: присвоили значение — и поменять его нельзя. Если значение должно меняться, перед именем пишут <code>mut</code>:</p>
+        <pre data-lang="rust" data-title="пример"><code>let apples = 5;         // неизменяемая переменная
+let mut bananas = 5;    // изменяемая</code></pre>
+        <p>Знак <code>=</code> связывает значение справа с переменной слева. Справа у нас <code>String::new()</code> — вызов <strong>ассоциированной функции</strong> <code>new</code> у типа <code>String</code>. Запись <code>::</code> означает «функция, принадлежащая типу»: <code>String::new()</code> создаёт новую пустую строку. <code>String</code> — строковый тип из стандартной библиотеки; в отличие от строкового литерала, такую строку можно расширять. Итого строка <code>let mut guess = String::new();</code> создаёт изменяемую переменную <code>guess</code> с пустой строкой внутри.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Комментарии</p>
+          <p>Две косые черты <code>//</code> начинают комментарий: он продолжается до конца строки, и компилятор его игнорирует. Подробнее — в разделе 3.4.</p>
+        </div>
+
+        <h3>Читаем строку: <code>io::stdin().read_line(&amp;mut guess)</code></h3>
+        <p><code>io::stdin()</code> возвращает «ручку» стандартного ввода — то, что приходит с клавиатуры. Метод <code>.read_line(&amp;mut guess)</code> читает одну строку и <strong>дописывает</strong> её в строку <code>guess</code>, не стирая то, что там уже было. Поэтому <code>guess</code> должна быть изменяемой.</p>
+        <p>Аргумент <code>&amp;mut guess</code> — <strong>изменяемая ссылка</strong> на строку. Ссылка позволяет функции менять данные, не забирая их себе насовсем. Подробно ссылки и заимствование разберём в главе 4; пока достаточно помнить: <code>&amp;</code> — это ссылка, а <code>mut</code> разрешает через неё менять значение.</p>
+
+        <h3>Обрабатываем возможную ошибку: <code>.expect("Failed to read line")</code></h3>
+        <p>Чтение с клавиатуры может не удаться, поэтому <code>read_line</code> возвращает значение типа <code>Result</code>. <code>Result</code> — это перечисление (<em>enum</em>) с двумя вариантами:</p>
+        <ul>
+          <li><code>Ok</code> — всё получилось, внутри лежит результат;</li>
+          <li><code>Err</code> — операция не удалась, внутри лежит информация об ошибке.</li>
+        </ul>
+        <p>У значения <code>Result</code> есть метод <code>expect</code>. Если это <code>Ok</code>, <code>expect</code> возвращает лежащее внутри значение. Если <code>Err</code> — программа аварийно завершается и печатает сообщение, которое вы передали в <code>expect</code>. Здесь это <code>"Failed to read line"</code> — «Не удалось прочитать строку».</p>
+        <p>Если не вызвать <code>expect</code> (или иначе не обработать <code>Result</code>), программа соберётся, но компилятор предупредит:</p>
+        <pre data-lang="console" data-title="предупреждение компилятора"><code>warning: unused `Result` that must be used
+  --&gt; src/main.rs:10:5
+   |
+10 |     io::stdin().read_line(&amp;mut guess);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this `Result` may be an `Err` variant, which should be handled</code></pre>
+        <p>Предупреждение значит: «возможная ошибка не обработана». <code>expect</code> — грубый, но для учебной программы подходящий способ: при ошибке просто упасть с понятным сообщением. Аккуратно обрабатывать ошибки научимся в главе 9.</p>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Совет</p>
+          <p>Цепочку методов можно записать и в одну строку: <code>io::stdin().read_line(&amp;mut guess).expect("Failed to read line");</code>. Но длинные цепочки принято разбивать на строки — так легче читать. Для компилятора переносы ничего не меняют.</p>
+        </div>
+
+        <h3>Печатаем результат: <code>println!("You guessed: {guess}")</code></h3>
+        <p>Фигурные скобки <code>{guess}</code> внутри строки — место подстановки: вместо них будет напечатано значение переменной <code>guess</code>. Если нужно напечатать выражение, а не переменную, оставляют пустые <code>{}</code>, а выражение передают после строки:</p>
+        <pre data-lang="rust" data-title="пример"><code>let x = 5;
+let y = 10;
+
+println!("x = {x} and y + 2 = {}", y + 2);</code></pre>
+        <p>Эта строка напечатает <code>x = 5 and y + 2 = 12</code>.</p>
+
+        <h3>Проверяем первую часть</h3>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling guessing_game v0.1.0 (file:///projects/guessing_game)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.44s
+     Running `target/debug/guessing_game`
+Guess the number!
+Please input your guess.
+6
+You guessed: 6</code></pre>
+        <p>Число <code>6</code> — то, что ввёл пользователь. Программа прочитала строку и повторила её. Первая часть готова.</p>
+
+        <details class="quiz">
+          <summary>Почему <code>guess</code> объявлена как <code>let mut guess</code>, а не <code>let guess</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Потому что <code>read_line</code> дописывает прочитанное в строку, то есть меняет её значение. Передать <code>&amp;mut guess</code> можно только для изменяемой переменной.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что произойдёт, если <code>read_line</code> вернёт <code>Err</code>, а мы вызвали <code>expect</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Программа аварийно завершится и напечатает сообщение <code>Failed to read line</code>. Если <code>expect</code> не вызывать вовсе, компилятор выдаст предупреждение о неиспользованном <code>Result</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="sluchaynoe-chislo" data-keywords="rand крейт crate Cargo.toml зависимости crates.io Cargo.lock cargo update random_range SemVer rng prelude cargo doc случайное число"><span class="h-num">2.3</span> Случайное число</h2>
+
+        <p>Теперь программе нужно загадать число от 1 до 100 — причём при каждом запуске разное, иначе играть будет неинтересно. В стандартной библиотеке генератора случайных чисел нет, зато есть крейт <code>rand</code> — библиотека из экосистемы Rust (её страница: <a href="https://crates.io/crates/rand" target="_blank" rel="noopener">crates.io/crates/rand</a>).</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь</p>
+          <p><strong>Бинарный крейт</strong> — программа, которую можно запустить (наш <code>guessing_game</code>). <strong>Библиотечный крейт</strong> — код, который подключают другие программы; сам по себе он не запускается. <code>rand</code> — как раз библиотечный крейт, то есть <strong>зависимость</strong>.</p>
+        </div>
+
+        <h3>Добавляем зависимость</h3>
+        <p>Откройте <code>Cargo.toml</code> и добавьте <code>rand</code> в секцию зависимостей:</p>
+        <pre data-lang="toml" data-title="Cargo.toml"><code>[dependencies]
+rand = "0.10.1"</code></pre>
+        <p>Запись <code>"0.10.1"</code> — это <strong>семантическая версия</strong> (SemVer). На самом деле она означает <code>^0.10.1</code>: подойдёт любая версия не ниже 0.10.1, но ниже 0.11.0. Так Cargo возьмёт самую свежую совместимую версию, и код из главы точно соберётся. Версии 0.11.0 и выше уже могут иметь другой API.</p>
+
+        <p>Теперь соберём проект без изменений в коде:</p>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo build
+    Updating crates.io index
+     Locking 8 packages to latest Rust 1.96.0 compatible versions
+  Downloaded rand_core v0.10.1
+  Downloaded rand v0.10.1
+  Downloaded 3 crates (162.9KiB) in 0.59s
+   Compiling rand v0.10.1
+   Compiling guessing_game v0.1.0 (file:///projects/guessing_game)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.03s</code></pre>
+        <p>Cargo сходил в <a href="https://crates.io" target="_blank" rel="noopener">crates.io</a> — реестр крейтов, — скачал <code>rand</code> вместе с его собственными зависимостями и собрал их. Номера версий и строки вывода у вас могут отличаться, но совместимость гарантирует SemVer.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Файл Cargo.lock и обновление версий</p>
+          <p>Точные версии всех зависимостей Cargo записывает в <code>Cargo.lock</code> при первой сборке. Пока вы сами не попросите, версии не изменятся — сборки будут воспроизводимыми. Команда <code>cargo update</code> обновит зависимости в пределах правил из <code>Cargo.toml</code>: например, 0.10.1 → 0.10.2, но не 0.11.0. Чтобы перейти на 0.11.0, нужно вручную поменять версию в <code>Cargo.toml</code>.</p>
+        </div>
+
+        <h3>Генерируем число</h3>
+        <p>Добавим в программу генерацию случайного числа:</p>
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::io;
+
+use rand::prelude::*;
+
+fn main() {
+    println!("Guess the number!");
+
+    let secret_number = rand::rng().random_range(1..=100);
+
+    println!("The secret number is: {secret_number}");
+
+    println!("Please input your guess.");
+
+    let mut guess = String::new();
+
+    io::stdin()
+        .read_line(&mut guess)
+        .expect("Failed to read line");
+
+    println!("You guessed: {guess}");
+}</code></pre>
+        <p>Что нового:</p>
+        <ul>
+          <li><code>use rand::prelude::*;</code> подключает самое нужное из крейта <code>rand</code>. Звёздочка <code>*</code> означает «всё из этого модуля».</li>
+          <li><code>rand::rng()</code> возвращает генератор случайных чисел.</li>
+          <li><code>.random_range(1..=100)</code> — метод генератора: он выбирает случайное число из диапазона. Запись <code>1..=100</code> означает «от 1 до 100 включительно».</li>
+          <li><code>println!("The secret number is: {secret_number}");</code> печатает загаданное число. Это отладочная строка: она помогает проверить игру, но в финальной версии её не будет — иначе какая же это игра.</li>
+        </ul>
+
+        <p>Запустите программу пару раз — секретное число каждый раз будет другим:</p>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running `target/debug/guessing_game`
+Guess the number!
+The secret number is: 7
+Please input your guess.
+4
+You guessed: 4
+
+$ cargo run
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.02s
+     Running `target/debug/guessing_game`
+Guess the number!
+The secret number is: 83
+Please input your guess.
+5
+You guessed: 5</code></pre>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Как узнать API крейта</p>
+          <p>Никто не держит в голове все функции и методы библиотек. Команда <code>cargo doc --open</code> соберёт документацию вашего проекта и всех зависимостей и откроет её в браузере. Выберите <code>rand</code> в боковом меню — и увидите, что ещё умеет этот крейт.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Что означает запись <code>rand = "0.10.1"</code> в <code>Cargo.toml</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Любую версию от 0.10.1 включительно до 0.11.0 <em>не</em> включительно: краткая запись <code>^0.10.1</code>. Версия 0.11.0 уже не подойдёт.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>rand</code> — библиотечный крейт, а <code>guessing_game</code> — бинарный?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>guessing_game</code> — самостоятельная программа с точкой входа <code>main</code>, её запускают. <code>rand</code> — набор готового кода, который подключают другие программы, сам он не запускается.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="sravnenie" data-keywords="match Ordering cmp compare типы parse shadowing затенение u32 ошибка E0308 сравнение догадки секретное число enum"><span class="h-num">2.4</span> Сравниваем с секретом</h2>
+
+        <p>Теперь сравним догадку с загаданным числом. Код ниже пока <strong>не соберётся</strong> — и это хорошо: на ошибке компилятора мы увидим, зачем в Rust нужны типы.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::cmp::Ordering;
+use std::io;
+
+use rand::prelude::*;
+
+fn main() {
+    println!("Guess the number!");
+
+    let secret_number = rand::rng().random_range(1..=100);
+
+    println!("The secret number is: {secret_number}");
+
+    println!("Please input your guess.");
+
+    let mut guess = String::new();
+
+    io::stdin()
+        .read_line(&amp;mut guess)
+        .expect("Failed to read line");
+
+    println!("You guessed: {guess}");
+
+    match guess.cmp(&amp;secret_number) {
+        Ordering::Less =&gt; println!("Too small!"),
+        Ordering::Greater =&gt; println!("Too big!"),
+        Ordering::Equal =&gt; println!("You win!"),
+    }
+}</code></pre>
+
+        <p>Две новые вещи:</p>
+        <ul>
+          <li><code>use std::cmp::Ordering;</code> подключает перечисление <code>Ordering</code> с тремя вариантами: <code>Less</code> («меньше»), <code>Greater</code> («больше») и <code>Equal</code> («равно»).</li>
+          <li><code>match</code> — конструкция сопоставления с образцом. Она берёт значение, перебирает ветки сверху вниз и выполняет код первой подходящей ветки.</li>
+        </ul>
+
+        <p>Метод <code>guess.cmp(&amp;secret_number)</code> сравнивает догадку с секретом и возвращает один из вариантов <code>Ordering</code>. Дальше <code>match</code> смотрит на результат:</p>
+        <ul>
+          <li>если догадка меньше — печатает <code>Too small!</code>;</li>
+          <li>если больше — <code>Too big!</code>;</li>
+          <li>если равна — <code>You win!</code>.</li>
+        </ul>
+        <p>Например, вы ввели 50, а секрет — 38. Метод вернёт <code>Ordering::Greater</code>. <code>match</code> проверит <code>Less</code> — не подходит, затем <code>Greater</code> — подходит! Напечатается <code>Too big!</code>, а ветка <code>Equal</code> даже не будет рассматриваться. Важно: <code>match</code> требует, чтобы были учтены <strong>все</strong> возможные варианты.</p>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🧠</span> Аналогия</p>
+          <p><code>match</code> — как сортировка писем по ячейкам: берёте письмо и кладёте в первую подходящую ячейку-шаблон. Проверили все ячейки по очереди — нашли нужную, дальше не идёте.</p>
+        </div>
+
+        <h3>Почему код не собирается</h3>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo build
+   ...
+error[E0308]: mismatched types
+  --&gt; src/main.rs:23:21
+   |
+23 |     match guess.cmp(&amp;secret_number) {
+   |                 --- ^^^^^^^^^^^^^^ expected `&amp;String`, found `&amp;{integer}`
+   |                 |
+   |                 arguments to this method are incorrect
+   |
+   = note: expected reference `&amp;String`
+              found reference `&amp;{integer}`</code></pre>
+        <p>Компилятор говорит: <strong>несовпадающие типы</strong>. <code>guess</code> — это строка <code>String</code>, а <code>secret_number</code> — число (по умолчанию <code>i32</code>). Метод <code>cmp</code> умеет сравнивать только значения одного типа, поэтому строку и число сравнить нельзя.</p>
+
+        <h3>Превращаем строку в число</h3>
+        <p>Всё, что читается с клавиатуры, сначала является строкой. Значит, догадку нужно преобразовать в число. Добавим в программу строку:</p>
+        <pre data-lang="rust" data-title="фрагмент"><code>let guess: u32 = guess.trim().parse().expect("Please type a number!");</code></pre>
+        <p>Разберём её слева направо:</p>
+        <ul>
+          <li><code>let guess: u32</code> — создаём <em>новую</em> переменную с тем же именем <code>guess</code> и типом <code>u32</code> (32-битное беззнаковое целое). Старая строка при этом «затеняется» — о ней можно забыть. Такой приём называется <strong>затенением</strong> (shadowing): не нужно придумывать имена вроде <code>guess_str</code> и <code>guess_num</code>. Подробнее — в разделе 3.1.</li>
+          <li><code>guess.trim()</code> — убирает пробелы и переводы строк по краям. При нажатии Enter <code>read_line</code> записывает в строку символ перевода строки, поэтому после ввода <code>5</code> там лежит <code>"5\n"</code> (на Windows — <code>"5\r\n"</code>). После <code>trim</code> остаётся чистое <code>"5"</code>.</li>
+          <li><code>.parse()</code> — превращает строку в число. В какое именно? Это подсказывает аннотация <code>: u32</code>.</li>
+          <li><code>.expect("Please type a number!")</code> — если строку не удалось превратить в число (например, ввели <code>A👍%</code>), <code>parse</code> вернёт <code>Err</code>, и <code>expect</code> завершит программу с этим сообщением. При успехе вернётся готовое число.</li>
+        </ul>
+        <p>После этого <code>guess</code> имеет тип <code>u32</code>, и компилятор сам выводит, что <code>secret_number</code> тоже <code>u32</code>: иначе сравнение снова не сошлось бы по типам. Теперь всё сходится. Вот полный код:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::cmp::Ordering;
+use std::io;
+
+use rand::prelude::*;
+
+fn main() {
+    println!("Guess the number!");
+
+    let secret_number = rand::rng().random_range(1..=100);
+
+    println!("The secret number is: {secret_number}");
+
+    println!("Please input your guess.");
+
+    let mut guess = String::new();
+
+    io::stdin()
+        .read_line(&amp;mut guess)
+        .expect("Failed to read line");
+
+    let guess: u32 = guess.trim().parse().expect("Please type a number!");
+
+    println!("You guessed: {guess}");
+
+    match guess.cmp(&amp;secret_number) {
+        Ordering::Less =&gt; println!("Too small!"),
+        Ordering::Greater =&gt; println!("Too big!"),
+        Ordering::Equal =&gt; println!("You win!"),
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling guessing_game v0.1.0 (file:///projects/guessing_game)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
+     Running `target/debug/guessing_game`
+Guess the number!
+The secret number is: 58
+Please input your guess.
+  76
+You guessed: 76
+Too big!</code></pre>
+        <p>Обратите внимание: перед <code>76</code> в выводе стоят пробелы — <code>trim</code> их убрал, и программа всё равно поняла число. Попробуйте угадать число точно, а также ввести слишком маленькое и слишком большое. Пока на каждое число даётся только одна попытка — сейчас это исправим.</p>
+
+        <details class="quiz">
+          <summary>Зачем перед <code>parse()</code> вызывать <code>trim()</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>read_line</code> оставляет в строке символ перевода строки от нажатия Enter: <code>"5\n"</code>. <code>parse</code> не считает такое значение числом, поэтому края строки нужно очистить.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему первая версия сравнения не компилировалась?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Сравнивались значения разных типов: <code>guess</code> была строкой <code>String</code>, а <code>secret_number</code> — числом. После добавления <code>parse()</code> и типа <code>u32</code> обе переменные стали числами одного типа.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="cikl" data-keywords="loop цикл break continue match Ok Err парсинг неверный ввод бесконечный цикл ctrl-C panic continue"><span class="h-num">2.5</span> Цикл и выход из игры</h2>
+
+        <p>Сейчас у игрока одна попытка. Добавим <code>loop</code> — бесконечный цикл, который даст сколько угодно попыток. Всё, начиная с приглашения ввести догадку, переносим внутрь тела цикла:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs (фрагмент)"><code>    loop {
+        println!("Please input your guess.");
+
+        let mut guess = String::new();
+
+        io::stdin()
+            .read_line(&amp;mut guess)
+            .expect("Failed to read line");
+
+        let guess: u32 = guess.trim().parse().expect("Please type a number!");
+
+        println!("You guessed: {guess}");
+
+        match guess.cmp(&amp;secret_number) {
+            Ordering::Less =&gt; println!("Too small!"),
+            Ordering::Greater =&gt; println!("Too big!"),
+            Ordering::Equal =&gt; {
+                println!("You win!");
+                break;
+            }
+        }
+    }</code></pre>
+
+        <p><code>loop</code> повторяет тело снова и снова, пока его не остановят. <code>break</code> после <code>You win!</code> выходит из цикла, а поскольку цикл — последняя часть <code>main</code>, завершается и программа. Прервать бесконечный цикл можно и с клавиатуры — сочетанием <kbd>Ctrl</kbd>+<kbd>C</kbd>.</p>
+
+        <h3>Проблема с неверным вводом</h3>
+        <p>Есть загвоздка: если ввести не число (например, слово <code>foo</code>), <code>parse</code> вернёт <code>Err</code>, а <code>expect</code> уронит программу с сообщением вроде такого:</p>
+        <pre data-lang="text" data-title="аварийное завершение"><code>thread 'main' panicked at src/main.rs:28:47:
+Please type a number!: ParseIntError { kind: InvalidDigit }</code></pre>
+        <p>Хотим, чтобы игра просто игнорировала нечисловой ввод и просила ввести догадку заново. Для этого заменим <code>expect</code> на <code>match</code> — и обработаем оба варианта <code>Result</code>:</p>
+
+        <pre data-lang="rust" data-title="фрагмент"><code>        let guess: u32 = match guess.trim().parse() {
+            Ok(num) =&gt; num,
+            Err(_) =&gt; continue,
+        };</code></pre>
+
+        <p>Что здесь происходит:</p>
+        <ul>
+          <li>Если <code>parse</code> успешно превратил строку в число, получается <code>Ok(num)</code>, где <code>num</code> — это само число. Ветка <code>Ok(num) =&gt; num</code> возвращает его, и оно попадает в переменную <code>guess</code>.</li>
+          <li>Если превратить не удалось, получается <code>Err</code> с подробностями ошибки. Шаблон <code>Err(_)</code> подходит под любую ошибку: знак <code>_</code> означает «значение не важно». Ветка выполняет <code>continue</code> — команду «пропустить остаток итерации и начать следующую». Программа снова просит ввод.</li>
+        </ul>
+        <p>Итог: любая ерунда вместо числа просто игнорируется. Вот полная программа:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::cmp::Ordering;
+use std::io;
+
+use rand::prelude::*;
+
+fn main() {
+    println!("Guess the number!");
+
+    let secret_number = rand::rng().random_range(1..=100);
+
+    println!("The secret number is: {secret_number}");
+
+    loop {
+        println!("Please input your guess.");
+
+        let mut guess = String::new();
+
+        io::stdin()
+            .read_line(&amp;mut guess)
+            .expect("Failed to read line");
+
+        let guess: u32 = match guess.trim().parse() {
+            Ok(num) =&gt; num,
+            Err(_) =&gt; continue,
+        };
+
+        println!("You guessed: {guess}");
+
+        match guess.cmp(&amp;secret_number) {
+            Ordering::Less =&gt; println!("Too small!"),
+            Ordering::Greater =&gt; println!("Too big!"),
+            Ordering::Equal =&gt; {
+                println!("You win!");
+                break;
+            }
+        }
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling guessing_game v0.1.0 (file:///projects/guessing_game)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+     Running `target/debug/guessing_game`
+Guess the number!
+The secret number is: 61
+Please input your guess.
+10
+You guessed: 10
+Too small!
+Please input your guess.
+99
+You guessed: 99
+Too big!
+Please input your guess.
+foo
+Please input your guess.
+61
+You guessed: 61
+You win!</code></pre>
+
+        <p>Слово <code>foo</code> программа пропустила и снова попросила ввод. Всё работает как задумано.</p>
+
+        <details class="quiz">
+          <summary>Что делает ветка <code>Err(_) =&gt; continue</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Если строку не удалось превратить в число, программа пропускает остаток текущей итерации и сразу переходит к следующей — снова просит ввести догадку. Никакого аварийного завершения.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="itog" data-keywords="итоговый код финальная версия убрать println секрет guessing game готово"><span class="h-num">2.6</span> Итоговый код</h2>
+
+        <p>Осталась одна мелочь: программа всё ещё печатает секретное число. Для отладки это удобно, но игру портит. Удалим строку <code>println!("The secret number is: {secret_number}");</code> — и игра готова:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — окончательная версия"><code>use std::cmp::Ordering;
+use std::io;
+
+use rand::prelude::*;
+
+fn main() {
+    println!("Guess the number!");
+
+    let secret_number = rand::rng().random_range(1..=100);
+
+    loop {
+        println!("Please input your guess.");
+
+        let mut guess = String::new();
+
+        io::stdin()
+            .read_line(&amp;mut guess)
+            .expect("Failed to read line");
+
+        let guess: u32 = match guess.trim().parse() {
+            Ok(num) =&gt; num,
+            Err(_) =&gt; continue,
+        };
+
+        println!("You guessed: {guess}");
+
+        match guess.cmp(&amp;secret_number) {
+            Ordering::Less =&gt; println!("Too small!"),
+            Ordering::Greater =&gt; println!("Too big!"),
+            Ordering::Equal =&gt; {
+                println!("You win!");
+                break;
+            }
+        }
+    }
+}</code></pre>
+
+        <p>Поздравляем — первая настоящая программа на Rust готова! В ней встретились <code>let</code>, <code>match</code>, циклы, <code>continue</code> и <code>break</code>, внешний крейт, <code>Result</code> и затенение. В следующих главах разберём каждую из этих идей подробно.</p>
+
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li><code>let mut guess = String::new()</code> — изменяемая переменная с пустой строкой; <code>io::stdin().read_line(&amp;mut guess)</code> читает в неё строку с клавиатуры.</li>
+            <li>Многие операции возвращают <code>Result</code> с вариантами <code>Ok</code> и <code>Err</code>; <code>.expect("...")</code> при ошибке завершает программу с сообщением.</li>
+            <li>Строка превращается в число через <code>guess.trim().parse()</code>; тип указывают аннотацией, например <code>let guess: u32</code>.</li>
+            <li><code>cmp</code> возвращает <code>Ordering::Less</code>, <code>Greater</code> или <code>Equal</code>, а <code>match</code> выбирает ветку по значению.</li>
+            <li>Зависимости перечисляются в <code>Cargo.toml</code>; <code>rand = "0.10.1"</code> означает совместимые версии от 0.10.1 до 0.11.0.</li>
+            <li><code>loop</code> повторяет код, <code>break</code> выходит из цикла, <code>continue</code> переходит к следующей итерации; ошибку <code>parse</code> можно обработать через <code>match</code>.</li>
+          </ul>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch02-00-guessing-game-tutorial.html" target="_blank" rel="noopener">The Rust Programming Language, глава 2</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

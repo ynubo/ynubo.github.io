@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark" data-title="проекты">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>проекты — ynubo</title>
+  <meta name="description" content="Проекты ynubo: Luma — Telegram-бот на Rust, YnuboCustom — шрифт на 8 начертаний, и этот сайт.">
+  <meta name="author" content="ynubo">
+  <meta name="theme-color" content="#0A0A0B">
+  <meta name="color-scheme" content="dark light">
+  <link rel="canonical" href="https://ynubo.github.io/projects/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ynubo">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:title" content="проекты — ynubo">
+  <meta property="og:description" content="Luma — Telegram-бот на Rust, YnuboCustom — шрифт на 8 начертаний, и этот сайт.">
+  <meta property="og:url" content="https://ynubo.github.io/projects/">
+  <meta property="og:image" content="https://i.ibb.co/5gjqPwNk/photo-2026-08-26-13-14-52.jpg">
+  <meta name="twitter:card" content="summary">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="/site.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/site.css">
+  <script>
+    try{
+      var t=localStorage.getItem("theme");
+      if(!t) t=matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light";
+      document.documentElement.dataset.theme=t;
+      var m=document.querySelector('meta[name="theme-color"]');
+      if(m) m.content=t==="dark"?"#0A0A0B":"#F3EEE4";
+    }catch(e){}
+  </script>
+</head>
+<body data-page="projects">
+  <main class="shell" id="main">
+
+    <header class="page-head">
+      <p class="badge"><span class="pulse" aria-hidden="true"></span>мало, но свои</p>
+      <h1 class="name">проек<span class="outline">ты</span></h1>
+      <p class="lead">Публичные вещи, которые доведены до рабочего состояния. Остальное живёт в приватных репозиториях — и иногда всё же выходит наружу.</p>
+    </header>
+
+    <section class="section" aria-label="Проекты">
+      <div class="cards-2">
+
+        <article class="project feature" id="luma">
+          <div class="project-top">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-crab"/></svg></span>
+            <span class="num">001 / rust</span>
+          </div>
+          <span class="kind">Telegram-бот · teloxide</span>
+          <h3>Luma</h3>
+          <p>Стирает сообщения в чате по команде. Без меню, настроек и лишних шагов: написал команду — бот убрал.</p>
+          <div class="term">
+            <div class="term-bar"><i></i><i></i><i></i><em>luma ~ telegram</em></div>
+            <pre><span class="c"># в чате</span>
+<span class="r">-смс</span>
+<span class="r">!дел</span>
+<span class="g">ok · сообщения удалены</span></pre>
+          </div>
+          <div class="tags"><span class="chip">Rust</span><span class="chip">teloxide</span><span class="chip">Telegram</span></div>
+          <div class="actions">
+            <a class="btn solid" href="https://github.com/ynubo/Luma" target="_blank" rel="noopener">
+              <svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>Репозиторий
+            </a>
+          </div>
+        </article>
+
+        <article class="project" id="site">
+          <div class="project-top">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
+            <span class="num">002 / сайт</span>
+          </div>
+          <span class="kind">Личный сайт · GitHub Pages</span>
+          <h3>ynubo.github.io</h3>
+          <p>Этот сайт: крупная типографика, почти ч/б с одним рыжим акцентом и бенто-сетка. Тёмная и светлая темы, реакции без сторонних сервисов и живая статистика.</p>
+          <div class="term">
+            <div class="term-bar"><i></i><i></i><i></i><em>site ~ deploy</em></div>
+            <pre><span class="c">$</span> git push origin main
+<span class="g">✓ published · ynubo.github.io</span></pre>
+          </div>
+          <div class="tags"><span class="chip">GitHub Pages</span><span class="chip">реакции</span><span class="chip">живая статистика</span><span class="chip">монохром</span></div>
+          <div class="actions">
+            <a class="btn" href="https://github.com/ynubo/ynubo.github.io" target="_blank" rel="noopener">
+              <svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>Исходники
+            </a>
+            <a class="btn" href="https://ynubo.github.io/" target="_blank" rel="noopener">
+              <svg class="ic" aria-hidden="true"><use href="#i-arrow_outward"/></svg>Открыть
+            </a>
+          </div>
+        </article>
+
+        <article class="project wide" id="font">
+          <div class="project-top">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-font"/></svg></span>
+            <span class="num">003 / шрифт</span>
+          </div>
+          <span class="kind">Шрифт · TrueType · Iosevka</span>
+          <h3>YnuboCustom</h3>
+          <p>Семейство шрифтов на базе Iosevka: 8 начертаний — от Regular до Extended Bold Italic. Собран вручную, лежит в .ttf и ставится в систему за пару минут.</p>
+          <div class="specimen" aria-hidden="true">
+            <b>Aa</b>
+            <span><em>Бб Гг Дд 0123</em><br>regular · italic · bold · extended</span>
+          </div>
+          <div class="tags"><span class="chip">.ttf</span><span class="chip">8 начертаний</span><span class="chip">Extended</span><span class="chip">Iosevka</span></div>
+          <div class="actions">
+            <a class="btn solid" href="https://github.com/ynubo/ynubo_font" target="_blank" rel="noopener">
+              <svg class="ic" aria-hidden="true"><use href="#i-github"/></svg>Репозиторий
+            </a>
+            <a class="btn" href="https://github.com/ynubo/ynubo_font/releases" target="_blank" rel="noopener">
+              <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>Скачать
+            </a>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="code">
+      <div class="section-head">
+        <span class="kicker">02 / код</span>
+        <h2 id="code">Сколько написано</h2>
+      </div>
+      <div class="panel code-panel" data-code>
+        <div class="code-nums">
+          <div><b data-code="total">—</b><span>строк кода</span></div>
+          <div><b data-code="repos">—</b><span>репозиториев</span></div>
+          <div><b data-code="hidden">—</b><span>скрытых</span></div>
+        </div>
+        <p class="code-note" data-code-note>считаются текстовые файлы без зависимостей и сгенерированного кода</p>
+        <ul class="code-list" data-code-list></ul>
+      </div>
+    </section>
+
+    <section class="section" aria-labelledby="repos">
+      <div class="section-head">
+        <span class="kicker">03 / github</span>
+        <h2 id="repos">Исходники</h2>
+      </div>
+      <div class="panel">
+        <div class="links-grid">
+          <a class="link-tile" href="https://github.com/ynubo" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-github"/></svg></span>
+            <span class="txt"><span class="t">github.com/ynubo</span><span class="s">все публичные репозитории</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://github.com/ynubo/Luma" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-terminal"/></svg></span>
+            <span class="txt"><span class="t">Luma</span><span class="s">исходники бота</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://github.com/ynubo/ynubo.github.io" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></span>
+            <span class="txt"><span class="t">этот сайт</span><span class="s">ynubo.github.io</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://github.com/ynubo/ynubo_font" target="_blank" rel="noopener">
+            <span class="ico"><svg class="ic" aria-hidden="true"><use href="#i-font"/></svg></span>
+            <span class="txt"><span class="t">YnuboCustom</span><span class="s">шрифт, 8 начертаний</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+          <a class="link-tile" href="https://instagram.com/ynu.bo" target="_blank" rel="noopener">
+            <span class="ico grad"><svg class="ic" aria-hidden="true"><use href="#i-instagram"/></svg></span>
+            <span class="txt"><span class="t">Instagram</span><span class="s">@ynu.bo</span></span>
+            <svg class="ic go" aria-hidden="true"><use href="#i-arrow_outward"/></svg>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot">
+      <p>&copy; 2026 ynubo · cargo build --release</p>
+      <p>идеи и баги — в <a href="https://t.me/zxcuss">Telegram</a></p>
+    </footer>
+  </main>
+  <script src="/js/layout.js"></script>
+  <script src="/js/site.js"></script>
+</body>
+</html>

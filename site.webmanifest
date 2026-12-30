@@ -1,0 +1,13 @@
+{
+  "name": "ynubo",
+  "short_name": "ynubo",
+  "description": "ynubo — агент · чат-менеджер. Личный сайт.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3EEE4",
+  "theme_color": "#0A0A0B",
+  "lang": "ru",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
