@@ -1,8 +1,6 @@
 /* ynubo.github.io — молодой техно-стиль: Rust-оранжевый, бетон, пиксельный краб,
    крупный гротеск, бенто-сетка и лёгкий соцсетевый глянец. */
 
-@font-face{font-family:"YnuboCustom";src:url("/assets/fonts/YnuboCustom-Regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
-
 :root{
   --bg:#f3eee4;--panel:#fffdf7;--panel-2:#e9e2d5;
   --fg:#131211;--muted:#6f6a61;
@@ -262,7 +260,7 @@ a.chip:hover{opacity:.85}
   letter-spacing:-.05em;margin-bottom:8px}
 .profile p{font-size:13.5px;line-height:1.6;color:var(--muted)}
 .profile .tags{margin-top:12px}
-.highlights{display:flex;gap:64px;overflow-x:auto;padding:4px 8px 10px;scrollbar-width:none}
+.highlights{display:flex;gap:40px;overflow-x:auto;margin-top:20px;padding:4px 8px 10px;scrollbar-width:none}
 .highlights::-webkit-scrollbar{display:none}
 .highlight{flex:none;display:flex;flex-direction:column;align-items:center;gap:7px;
   width:76px;font-family:var(--f-mono);font-size:9.5px;color:var(--muted);text-align:center}
@@ -387,16 +385,6 @@ body[data-page="about"] .page-head + .section{padding-top:24px}
 .dc-prog i{display:block;height:100%;width:0;background:var(--fg);opacity:.7;
   transition:width 1s linear}
 
-/* ---------- шрифт ---------- */
-.specimen{display:flex;align-items:center;gap:20px;padding:14px 16px;border-radius:12px;
-  border:1px solid var(--line);background:var(--panel-2);margin-top:2px}
-.specimen .glyphs{display:flex;flex-direction:column;gap:5px;color:var(--fg);
-  font-family:"YnuboCustom",var(--f-mono);font-weight:400}
-.specimen .glyphs b{font-family:inherit;font-size:40px;font-weight:400;line-height:1;letter-spacing:0}
-.specimen .glyphs i{font-style:normal;font-size:31px;line-height:1}
-.specimen-meta{font-family:var(--f-mono);font-size:11.5px;line-height:1.7;color:var(--muted)}
-.specimen-meta em{font-style:normal;color:var(--fg)}
-
 /* ---------- строки кода ---------- */
 .code-nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .code-nums div{display:flex;flex-direction:column;gap:6px}
@@ -470,7 +458,6 @@ html.vt-theme::view-transition-new(root){animation:none;mix-blend-mode:normal}
   .discord-panel{grid-template-columns:1fr;gap:0}
   .discord-panel .dc-act{border-left:0;border-top:1px solid var(--line);padding:13px 0 0;margin-top:14px}
   .discord-panel .discord-big{margin-top:0}
-  .specimen{flex-wrap:wrap}
   .levels li{grid-template-columns:minmax(0,1fr) auto;row-gap:5px}
   .lvl-what{grid-column:1/-1}
   .code-nums{grid-template-columns:1fr 1fr;gap:14px 18px}
