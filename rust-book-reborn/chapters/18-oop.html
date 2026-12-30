@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 18. Объектно-ориентированные возможности — Rust понятно</title>
+  <meta name="description" content="ООП в Rust: объекты и инкапсуляция, наследование против композиции, трейт-объекты dyn Trait, статическая и динамическая диспетчеризация, паттерн состояния на примере блога и типобезопасная переработка через enum State.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="18-oop">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 18</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 18 <span class="dot"></span> 3-е издание <span class="dot"></span> ~42 мин</div>
+          <h1>Объектно-ориентированные возможности</h1>
+          <p class="lead">Rust вырос из самых разных парадигм, и объектно-ориентированное программирование (object-oriented programming, ООП) занимает среди них особое место. В языке нет классов и наследования, зато есть структуры, перечисления, трейты и <strong>трейт-объекты</strong> (trait objects), которые дают полиморфизм во время выполнения. В этой главе мы разберём, какие черты ООП в Rust есть, как работает <code>dyn Trait</code> и почему паттерн состояния иногда лучше переписать через <code>enum</code> и систему типов.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 42 мин чтения</span>
+            <span class="chip">Уровень: продвинутый</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><strong>Объект</strong> в широком смысле — это данные вместе с методами. В Rust эту роль играют <code>struct</code> и <code>enum</code> с блоками <code>impl</code>, хотя «объектами» их обычно не называют.</li>
+            <li><strong>Инкапсуляция</strong> (encapsulation) достигается через <code>pub</code>: поля структуры по умолчанию приватны, и внешний код может работать с данными только через публичные методы. Это позволяет менять внутреннее устройство без поломки пользователей типа.</li>
+            <li><strong>Наследования</strong> (inheritance) в Rust нет. Переиспользование кода дают реализации трейтов по умолчанию и обобщённые функции, а полиморфизм — обобщения с ограничениями трейтов и трейт-объекты.</li>
+            <li><strong>Полиморфизм</strong> (polymorphism) — это код, который работает с данными нескольких типов. В Rust он бывает статическим (обобщения, мономорфизация) и динамическим (трейт-объекты, таблица виртуальных методов).</li>
+            <li><strong>Трейт-объект</strong> записывается как <code>dyn Trait</code> и всегда используется за указателем: <code>Box&lt;dyn Trait&gt;</code>, <code>&amp;dyn Trait</code>, <code>&amp;mut dyn Trait</code>, <code>Rc&lt;dyn Trait&gt;</code>. Внутри — указатель на данные и указатель на таблицу методов.</li>
+            <li>Трейт-объект стирает конкретный тип: в одной коллекции <code>Vec&lt;Box&lt;dyn Draw&gt;&gt;</code> могут лежать <code>Button</code>, <code>SelectBox</code> и любой другой тип, реализующий <code>Draw</code>. Компилятор проверяет соответствие трейту заранее, а метод выбирается во время выполнения.</li>
+            <li><strong>Паттерн состояния</strong> (state pattern) моделирует конечный автомат, где каждое состояние — отдельный тип. В Rust его можно написать через <code>Option&lt;Box&lt;dyn State&gt;&gt;</code>, но чаще удобнее <code>enum State</code> с исчерпывающим <code>match</code>.</li>
+            <li>Типобезопасная версия блога не даёт получить содержимое черновика: <code>content</code> возвращает текст только в состоянии <code>Published</code>. Ценой становится больше переходов состояния в коде, зато целый класс ошибок исчезает ещё на этапе компиляции или на границе API.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="priznaki-oop" data-keywords="ООП oop объектно-ориентированное программирование object-oriented programming объект object инкапсуляция encapsulation наследование inheritance полиморфизм polymorphism композиция composition трейт trait методы методы по умолчанию default methods обобщения generics ограничения трейтов trait bounds Simula Алан Кэй Alan Kay Gang of Four AveragedCollection pub приватные поля">Признаки ООП</h2>
+
+        <p>Единого мнения о том, что именно делает язык объектно-ориентированным, нет. Термин появился в 1960-х: объекты как программную концепцию впервые опробовали в Simula, а Алан Кэй (Alan Kay) описал архитектуру, в которой объекты обмениваются сообщениями, и в 1967 году назвал её объектно-ориентированным программированием. Обычно к ООП относят три черты: объекты, инкапсуляцию и наследование. Посмотрим, как каждая из них выглядит в Rust.</p>
+
+        <h3>Объекты: данные и поведение</h3>
+        <p>Классическое определение даёт книга «Design Patterns» банды четырёх (Gang of Four): объектно-ориентированная программа состоит из объектов, а объект упаковывает данные и процедуры, которые с этими данными работают. Процедуры называют методами (methods) или операциями (operations).</p>
+
+        <p>По этому определению Rust вполне объектно-ориентирован: у <code>struct</code> и <code>enum</code> есть данные, а блоки <code>impl</code> добавляют методы. Никакого отдельного ключевого слова «объект» не нужно — структура с методами уже ведёт себя как объект в смысле книги. Разница в том, что данные и поведение описаны в разных местах файла, а не внутри одного <code>class</code>.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: объект (object) и метод (method)</p>
+          <p><strong>Объект</strong> — сущность, которая хранит состояние (данные) и предоставляет операции над ним. <strong>Метод</strong> — функция, связанная с типом и первым параметром принимающая <code>self</code>, <code>&amp;self</code> или <code>&amp;mut self</code>. В Rust объект описывается структурой или перечислением, а его методы — блоком <code>impl</code> или реализацией трейта.</p>
+        </div>
+
+        <h3>Инкапсуляция: скрываем детали</h3>
+        <p><strong>Инкапсуляция</strong> означает, что внутреннее устройство объекта недоступно снаружи. Пользователь видит только публичный интерфейс (public API), а детали реализации можно менять, не трогая чужой код. В Rust этим управляет ключевое слово <code>pub</code>, знакомое нам по главе 7: всё, что не помечено как публичное, по умолчанию приватно.</p>
+
+        <p>Типичный пример — коллекция, которая кэширует среднее значение. Структура <code>AveragedCollection</code> хранит список чисел и уже посчитанное среднее, чтобы не пересчитывать его при каждом запросе. Поля остаются приватными, а менять список можно только через <code>add</code> и <code>remove</code>, которые поддерживают среднее в актуальном состоянии.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs — инкапсуляция AveragedCollection"><code>pub struct AveragedCollection {
+    list: Vec&lt;i32&gt;,
+    average: f64,
+}
+
+impl AveragedCollection {
+    pub fn add(&amp;mut self, value: i32) {
+        self.list.push(value);
+        self.update_average();
+    }
+
+    pub fn remove(&amp;mut self) -&gt; Option&lt;i32&gt; {
+        let result = self.list.pop();
+        match result {
+            Some(value) =&gt; {
+                self.update_average();
+                Some(value)
+            }
+            None =&gt; None,
+        }
+    }
+
+    pub fn average(&amp;self) -&gt; f64 {
+        self.average
+    }
+
+    fn update_average(&amp;mut self) {
+        let total: i32 = self.list.iter().sum();
+        self.average = total as f64 / self.list.len() as f64;
+    }
+}</code></pre>
+
+        <p>Снаружи доступны только <code>add</code>, <code>remove</code> и <code>average</code>. Поле <code>list</code> нельзя изменить напрямую, поэтому <code>average</code> не может разойтись с содержимым списка. Приватный метод <code>update_average</code> вызывается автоматически после каждого добавления и удаления.</p>
+
+        <p>Именно изоляция даёт свободу рефакторинга: внутри можно заменить <code>Vec&lt;i32&gt;</code> на <code>HashSet&lt;i32&gt;</code>, и если сигнатуры публичных методов не изменились, внешний код продолжит работать. Если бы поле <code>list</code> было публичным, пользователи начали бы вызывать его методы напрямую, и смена типа данных стала бы ломающим изменением.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Приватность работает и на уровне модулей</p>
+          <p>Без <code>pub</code> поле или метод виден только внутри текущего модуля и его потомков. Если структура объявлена в библиотечном крейте, внешние крейты видят лишь её публичную часть. Это та же инкапсуляция, только граница проходит по модулям и крейтам, а не по классам.</p>
+        </div>
+
+        <h3>Наследование и композиция</h3>
+        <p><strong>Наследование</strong> (inheritance) позволяет одному типу перенять поля и методы другого, не описывая их заново. В Rust определить структуру, которая наследует поля и реализации родителя, нельзя — для этого нет синтаксиса. Это не случайность, а осознанный выбор в пользу композиции и трейтов.</p>
+
+        <p>Наследование обычно берут ради двух вещей. Первая — переиспользование кода: метод, написанный один раз, должен работать у разных типов. В Rust эту роль играют реализации методов трейта по умолчанию: любой тип, реализующий трейт <code>Summary</code>, бесплатно получает метод <code>summarize</code>, а при желании может переопределить его, как дочерний класс переопределяет метод родителя.</p>
+
+        <p>Вторая причина — типовой полиморфизм: дочерний тип должен подставляться туда, где ожидается родительский. Именно это и называют <strong>полиморфизмом</strong> (polymorphism) — код работает с данными нескольких типов. В Rust для этого есть обобщения (generics) с ограничениями трейтов (trait bounds), а для случая «тип известен только во время выполнения» — трейт-объекты.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Критерий</th><th>Наследование (классы)</th><th>Композиция и трейты (Rust)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Переиспользование кода</td><td>Методы родителя наследуются автоматически</td><td>Методы трейта по умолчанию или обобщённые функции</td></tr>
+              <tr><td>Данные</td><td>Дочерний класс получает поля родителя</td><td>Поля вкладываются явно: структура содержит другую структуру</td></tr>
+              <tr><td>Отношение «является»</td><td>Подкласс обязан наследовать все свойства родителя</td><td>Тип реализует только те трейты, которые ему действительно нужны</td></tr>
+              <tr><td>Полиморфизм</td><td>Подстановка подкласса вместо родителя</td><td>Обобщения с trait bounds или <code>dyn Trait</code></td></tr>
+              <tr><td>Гибкость</td><td>Иерархия жёсткая, множественное наследование часто запрещено</td><td>Трейты комбинируются, тип можно менять по частям</td></tr>
+              <tr><td>Риск</td><td>Лишние методы и поля «в довесок», хрупкие базовые классы</td><td>Нужно явно делегировать методы и проектировать интерфейсы</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>У наследования есть цена: подкласс получает <em>все</em> поля и методы родителя, даже если они ему не нужны. Метод, имеющий смысл для базового класса, может оказаться бессмысленным или ошибочным для наследника, а множественное наследование во многих языках вообще запрещено. Иерархия получается жёсткой: изменение родителя задевает всех потомков.</p>
+
+        <p>Rust выбирает композицию: вместо «<code>Dog</code> является <code>Animal</code>» структура содержит нужные части или реализует нужные трейты. Например, <code>Button</code> и <code>TextField</code> не наследуют общему <code>Component</code>, а независимо реализуют трейт <code>Draw</code>. Если компоненту нужны чужие возможности, их подключают как поле или как дополнительный трейт, а не тянут всю иерархию.</p>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🧩</span> Аналогия: конструктор и родословная</p>
+          <p>Наследование похоже на родословную: ребёнок автоматически получает всё, что было у родителей, включая то, что ему совсем не нужно. Композиция — это конструктор: деталь берут тогда, когда она нужна, и ставят в нужное место. В Rust детали — это структуры и трейты, а инструкция по сборке — блоки <code>impl</code>.</p>
+        </div>
+
+        <h3>Полиморфизм без наследования</h3>
+        <p>В языках с классами полиморфизм часто понимают как синоним наследования, но на самом деле это более общая идея. Функции, которые умеют работать с несколькими типами, можно писать через обобщённые параметры. Компилятор подставляет конкретный тип и проверяет, что он реализует нужные трейты.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — статический полиморфизм"><code>use std::fmt::Display;
+
+fn print_twice&lt;T: Display&gt;(value: T) {
+    println!("{value}");
+    println!("{value}");
+}
+
+fn main() {
+    print_twice(42);
+    print_twice("Rust");
+}</code></pre>
+
+        <p>Такая конструкция называется <strong>ограниченным параметрическим полиморфизмом</strong> (bounded parametric polymorphism): <code>T</code> может быть любым типом, но только при выполнении ограничения <code>Display</code>. Конкретный тип известен на этапе компиляции, поэтому накладных расходов в рантайме нет. Когда же набор типов заранее неизвестен, в игру вступают трейт-объекты — о них следующая секция.</p>
+
+        <details class="quiz">
+          <summary>Достаточно ли в Rust структур с <code>impl</code>, чтобы считать язык объектно-ориентированным по определению банды четырёх?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Да. Банда четырёх определяет объект как упаковку данных и процедур, работающих с этими данными. Структура хранит поля, а <code>impl</code> добавляет методы, так что функциональность объекта есть. Отличие лишь в том, что данные и поведение описаны раздельно и слово «объект» в языке не используется.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Зачем в <code>AveragedCollection</code> поля <code>list</code> и <code>average</code> сделаны приватными, а <code>add</code> и <code>remove</code> — публичными?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Если разрешить внешнему коду менять <code>list</code> напрямую, <code>average</code> перестанет соответствовать содержимому. Публичные <code>add</code> и <code>remove</code> — единственный вход, и каждый из них вызывает приватный <code>update_average</code>. Поле <code>average</code> доступно только для чтения через метод <code>average()</code>, поэтому инвариант «среднее всегда актуально» сохраняется, а внутренний тип коллекции можно менять свободно.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Какие две задачи обычно решают наследованием и чем каждая из них решается в Rust?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Первая — переиспользование кода: в Rust для этого есть реализации методов трейта по умолчанию и обобщённые функции. Вторая — полиморфизм, то есть подстановка дочернего типа вместо родительского: в Rust это обобщения с ограничениями трейтов (статически) или трейт-объекты <code>dyn Trait</code> (динамически). Наследование при этом не нужно.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="trejt-obekty" data-keywords="трейт-объект trait object dyn Trait Box&lt;dyn Trait&gt; &amp;dyn Trait указатель pointer vtable таблица методов динамическая диспетчеризация dynamic dispatch статическая диспетчеризация static dispatch мономорфизация monomorphization стирание типов type erasure Draw Screen Button SelectBox E0277 dyn compatibility object safety порог объекта unsized срезы DST Sized">Трейт-объекты</h2>
+
+        <p>В главе 8 мы видели, что <code>Vec&lt;T&gt;</code> хранит элементы только одного типа. Обойти это можно перечислением с вариантами для каждого известного типа, но такой подход годится, лишь когда набор типов фиксирован заранее. Библиотеке графического интерфейса (GUI) нужно другое: пусть пользователи добавляют собственные типы кнопок, полей и изображений, а библиотека умеет их рисовать, не зная о них на этапе компиляции.</p>
+
+        <p>В языке с наследованием библиотека определила бы класс <code>Component</code> с методом <code>draw</code>, а <code>Button</code>, <code>Image</code> и <code>SelectBox</code> унаследовали бы его. В Rust вместо базового класса объявляют трейт <code>Draw</code>. У него один метод <code>draw</code>, а конкретные типы реализуют этот трейт по-своему.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs — трейт Draw"><code>pub trait Draw {
+    fn draw(&amp;self);
+}</code></pre>
+
+        <p>Теперь нужен контейнер, который принимает любые типы с методом <code>draw</code>. Если написать <code>Vec&lt;Box&lt;dyn Draw&gt;&gt;</code>, мы получим вектор трейт-объектов. Запись <code>dyn Draw</code> означает «какой-то тип, реализующий <code>Draw</code>»; <code>Box</code> нужен потому, что размер такого значения неизвестен, а <code>Box</code> хранит указатель фиксированного размера.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: трейт-объект (trait object)</p>
+          <p>Значение типа <code>dyn Trait</code>, которое хранит указатель на конкретные данные и указатель на таблицу методов этого типа. Создаётся через указатель: <code>Box&lt;dyn Trait&gt;</code>, <code>&amp;dyn Trait</code>, <code>&amp;mut dyn Trait</code>, <code>Rc&lt;dyn Trait&gt;</code> или <code>Arc&lt;dyn Trait&gt;</code>. Конкретный тип внутри стирается, но компилятор всё равно проверяет, что он реализует <code>Trait</code>.</p>
+        </div>
+
+        <p>Структура <code>Screen</code> хранит компоненты в <code>Vec&lt;Box&lt;dyn Draw&gt;&gt;</code>, а её метод <code>run</code> просто проходит по вектору и вызывает <code>draw</code> у каждого элемента. При этом <code>Screen</code> не знает и не хочет знать, что именно лежит внутри очередного <code>Box</code>.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs — экран с трейт-объектами"><code>pub trait Draw {
+    fn draw(&amp;self);
+}
+
+pub struct Screen {
+    pub components: Vec&lt;Box&lt;dyn Draw&gt;&gt;,
+}
+
+impl Screen {
+    pub fn run(&amp;self) {
+        for component in self.components.iter() {
+            component.draw();
+        }
+    }
+}</code></pre>
+
+        <p>Компоненты могут быть разнородными: в одном векторе лежат <code>Box::new(SelectBox { ... })</code> и <code>Box::new(Button { ... })</code>, если оба типа реализуют <code>Draw</code>. Это и есть то, ради чего нужны трейт-объекты: один экземпляр <code>Screen</code> обслуживает несколько конкретных типов одновременно. Добавим кнопку и свою реализацию трейта:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — Button и SelectBox реализуют Draw"><code>use gui::{Button, Draw, Screen};
+
+struct SelectBox {
+    width: u32,
+    height: u32,
+    options: Vec&lt;String&gt;,
+}
+
+impl Draw for SelectBox {
+    fn draw(&amp;self) {
+        // здесь была бы отрисовка выпадающего списка
+    }
+}
+
+impl Draw for Button {
+    fn draw(&amp;self) {
+        // здесь была бы отрисовка кнопки
+    }
+}
+
+fn main() {
+    let screen = Screen {
+        components: vec![
+            Box::new(SelectBox {
+                width: 75,
+                height: 10,
+                options: vec![
+                    String::from("Да"),
+                    String::from("Может быть"),
+                    String::from("Нет"),
+                ],
+            }),
+            Box::new(Button {
+                width: 50,
+                height: 10,
+                label: String::from("OK"),
+            }),
+        ],
+    };
+
+    screen.run();
+}</code></pre>
+
+        <p>В настоящей библиотеке <code>Button</code> и <code>SelectBox</code> определялись бы в разных крейтах. <code>gui</code> знает только трейт <code>Draw</code>, а пользовательский крейт добавляет <code>SelectBox</code> и реализует трейт для него. Получается подобие «утиной типизации» (duck typing) из динамических языков, но с проверкой на этапе компиляции: <code>run</code> не проверяет, есть ли у значения метод <code>draw</code>, — это уже гарантировано типом <code>Box&lt;dyn Draw&gt;</code>.</p>
+
+        <h3>Box&lt;dyn Trait&gt; и &amp;dyn Trait</h3>
+        <p>Трейт-объект сам по себе не может лежать на стеке: компилятор не знает его размера. Поэтому <code>dyn Trait</code> всегда прячут за указателем, и выбор указателя определяет владение:</p>
+        <ul>
+          <li><code>Box&lt;dyn Trait&gt;</code> — владеющий указатель. Значение живёт в куче и удаляется вместе с <code>Box</code>. Подходит, когда коллекция должна хранить разнородные объекты, как <code>Vec&lt;Box&lt;dyn Draw&gt;&gt;</code>.</li>
+          <li><code>&amp;dyn Trait</code> — заимствованный трейт-объект. Данные остаются у владельца, а функция лишь получает ссылку и вызывает методы. Удобно для параметров вроде <code>fn render(item: &amp;dyn Draw)</code>.</li>
+          <li><code>&amp;mut dyn Trait</code> — то же самое, но с возможностью менять состояние объекта через методы с <code>&amp;mut self</code>.</li>
+          <li><code>Rc&lt;dyn Trait&gt;</code> и <code>Arc&lt;dyn Trait&gt;</code> — разделяемое владение трейт-объектом для одного или нескольких потоков соответственно.</li>
+        </ul>
+
+        <p>Если функция принимает <code>&amp;dyn Draw</code>, вызывать её можно и с <code>&amp;Button</code>, и с <code>&amp;SelectBox</code>: компилятор сам завернёт ссылку в трейт-объект. Обратное преобразование — из <code>&amp;dyn Draw</code> в <code>&amp;Button</code> — без специальных приёмов не сработает: конкретный тип внутри трейт-объекта стёрт.</p>
+
+        <h3>Обобщения или трейт-объекты</h3>
+        <p>Ту же задачу можно решить обобщённой структурой с ограничением трейта. <code>Screen&lt;T: Draw&gt;</code> с полем <code>Vec&lt;T&gt;</code> тоже умеет вызывать <code>draw</code> у каждого компонента, но у этого решения есть важное ограничение: все элементы должны быть одного типа <code>T</code>.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs — обобщённый Screen&lt;T&gt;"><code>pub struct Screen&lt;T: Draw&gt; {
+    pub components: Vec&lt;T&gt;,
+}
+
+impl&lt;T: Draw&gt; Screen&lt;T&gt; {
+    pub fn run(&amp;self) {
+        for component in self.components.iter() {
+            component.draw();
+        }
+    }
+}</code></pre>
+
+        <p>Такой <code>Screen</code> может содержать либо только кнопки, либо только текстовые поля — смешать их в одном векторе не выйдет. Зато конкретный тип известен компилятору, и он выполняет <strong>мономорфизацию</strong> (monomorphization): генерирует отдельную версию кода для каждого использованного <code>T</code>. Если коллекция заведомо однородная, обобщения предпочтительнее — они быстрее.</p>
+
+        <p>Трейт-объекты нужны, когда коллекция должна быть неоднородной или когда набор типов расширяют внешние пользователи библиотеки. Но за гибкость приходится платить: вместо известного на этапе компиляции вызова появляется <strong>динамическая диспетчеризация</strong> (dynamic dispatch).</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Свойство</th><th>Обобщения: <code>T: Trait</code></th><th>Трейт-объекты: <code>dyn Trait</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Когда выбирается метод</td><td>Во время компиляции (статическая диспетчеризация)</td><td>Во время выполнения (динамическая диспетчеризация)</td></tr>
+              <tr><td>Что делает компилятор</td><td>Мономорфизация: отдельная копия кода на каждый тип</td><td>Стирание типа: один код работает с указателем и таблицей методов</td></tr>
+              <tr><td>Размер кода</td><td>Растёт с числом конкретных типов</td><td>Не зависит от числа типов</td></tr>
+              <tr><td>Однородность коллекции</td><td>Только один тип <code>T</code> на вектор</td><td>Любое число разных типов в одном векторе</td></tr>
+              <tr><td>Производительность</td><td>Быстрее: вызов может быть встроен (inline)</td><td>Есть косвенный вызов через таблицу методов</td></tr>
+              <tr><td>Расширяемость</td><td>Новые типы — без изменения библиотеки</td><td>Новые типы — без изменения библиотеки, даже из других крейтов</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Как устроен трейт-объект внутри</h3>
+        <p>Указатель на трейт-объект — это «толстый указатель» (fat pointer): два машинных слова. Первое указывает на сами данные, второе — на таблицу виртуальных методов (vtable). В таблице для каждого метода трейта записан адрес реализации именно для этого конкретного типа. При вызове <code>component.draw()</code> программа заглядывает в таблицу и переходит по нужному адресу.</p>
+
+        <p>У таблицы есть и обратная сторона: компилятор не может встроить метод в место вызова, потому что до запуска не знает, какая реализация будет выбрана. Это может ухудшить оптимизацию и добавить пару инструкций на каждый вызов. Для большинства приложений разница несущественна, но в горячем цикле её иногда стоит измерить.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Что значит «объект стирает тип»</p>
+          <p>После преобразования <code>Box&lt;Button&gt;</code> в <code>Box&lt;dyn Draw&gt;</code> компилятор больше не помнит, что внутри <code>Button</code>: остаются только адрес данных и таблица методов <code>Draw</code>. Поэтому через трейт-объект можно вызвать лишь методы этого трейта. Привести его обратно к <code>Button</code> без <code>Any</code> или <code>downcast</code> нельзя.</p>
+        </div>
+
+        <h3>Порог объекта и срезы</h3>
+        <p>Трейт-объект можно создать не из любого трейта. Действуют правила <strong>dyn-совместимости</strong> (dyn compatibility), которые раньше называли «порогом объекта» (object safety). Чтобы <code>dyn Trait</code> был возможен, трейт не должен, например, возвращать <code>Self</code> по значению, иметь обобщённые методы без указания конкретных типов или требовать <code>Sized</code>. Полный список правил выходит за рамки главы и приведён в справочнике Rust.</p>
+
+        <p>Ограничение <code>Sized</code> связано с тем, что размер трейт-объекта неизвестен. Такие типы называют <strong>динамически размерными</strong> (dynamically sized types) или <code>DST</code>. Кроме <code>dyn Trait</code>, к ним относятся срезы <code>[T]</code> и строковый срез <code>str</code>: у них нет фиксированного размера, поэтому их всегда используют за указателем — <code>&amp;[T]</code>, <code>&amp;str</code>, <code>Box&lt;[T]&gt;</code>. Подробнее о <code>Sized</code> и DST рассказывается в главе 20.</p>
+
+        <div class="callout pitfall">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Ловушка: забыть про Box</p>
+          <p>Нельзя объявить поле <code>components: Vec&lt;dyn Draw&gt;</code> или параметр <code>fn run(items: [dyn Draw])</code>: компилятор откажется, потому что размер <code>dyn Draw</code> неизвестен. Трейт-объекту обязательно нужен указатель: <code>Box&lt;dyn Draw&gt;</code>, <code>&amp;dyn Draw</code> или <code>Rc&lt;dyn Draw&gt;</code>.</p>
+        </div>
+
+        <p>Если в <code>Screen</code> попытаться положить строку <code>String</code>, которая не реализует <code>Draw</code>, ошибка появится сразу при компиляции:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — не скомпилируется"><code>use gui::Screen;
+
+fn main() {
+    let screen = Screen {
+        components: vec![Box::new(String::from("Привет"))],
+    };
+
+    screen.run();
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0277]: the trait bound `String: Draw` is not satisfied
+ --&gt; src/main.rs:5:26
+  |
+5 |         components: vec![Box::new(String::from("Привет"))],
+  |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `Draw` is not implemented for `String`
+  |
+help: the trait `Draw` is implemented for `Button`
+ --&gt; src/lib.rs:23:1
+  |
+23 | impl Draw for Button {
+  | ^^^^^^^^^^^^^^^^^^^^
+  = note: required for the cast from `Box&lt;String&gt;` to `Box&lt;dyn Draw&gt;`</code></pre>
+
+        <p>Ошибка <code>E0277</code> подсказывает и возможную причину: возможно, вы передали не тот тип, а возможно, для <code>String</code> стоит реализовать <code>Draw</code>. В отличие от динамических языков, никто не узнает о проблеме только в момент вызова метода — компилятор остановит сборку заранее.</p>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Совет: начинайте с обобщений</p>
+          <p>Если коллекция однородная и все типы известны заранее, берите <code>T: Trait</code>: это быстрее и не требует кучи. Переходите на <code>Box&lt;dyn Trait&gt;</code> или <code>&amp;dyn Trait</code>, когда типы должны смешиваться в одной коллекции или добавляться извне. Не платите динамической диспетчеризацией без нужды.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему <code>Screen</code> с полем <code>Vec&lt;Box&lt;dyn Draw&gt;&gt;</code> может хранить и <code>Button</code>, и <code>SelectBox</code>, а <code>Screen&lt;T: Draw&gt;</code> с <code>Vec&lt;T&gt;</code> — нет?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>У обобщённой структуры <code>T</code> — один конкретный тип на весь экземпляр, поэтому все элементы <code>Vec&lt;T&gt;</code> обязаны быть одного типа. У трейт-объекта <code>Box&lt;dyn Draw&gt;</code> конкретный тип стёрт, и каждый элемент вектора может быть <code>Box</code> от своего типа, лишь бы он реализовывал <code>Draw</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Чем статическая диспетчеризация отличается от динамической и какую цену платит программа за вторую?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>При статической диспетчеризации компилятор знает конкретный метод заранее (после мономорфизации обобщений) и может встроить его. При динамической диспетчеризации метод выбирается в рантайме через таблицу виртуальных методов, на которую указывает толстый указатель трейт-объекта. Цена — косвенный вызов, невозможность inline-оптимизации для этого вызова и лишний расход памяти на таблицу.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что произойдёт при компиляции <code>let c: Vec&lt;dyn Draw&gt; = vec![];</code> и почему?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Код не скомпилируется: <code>dyn Draw</code> — динамически размерный тип, и компилятор не знает, сколько места занимает его элемент. Нужно хранить элементы за указателем, например <code>Vec&lt;Box&lt;dyn Draw&gt;&gt;</code> или <code>Vec&lt;&amp;dyn Draw&gt;</code>. Размер <code>Box</code> или ссылки фиксирован.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="oop-patterny" data-keywords="паттерн состояния state pattern blog Post Draft PendingReview Published State trait Box&lt;dyn State&gt; Option take Box&lt;Self&gt; request_review approve content as_ref unwrap enum State типобезопасность type state typestate конечный автомат композиция trade-offs мономорфизация">ООП-паттерны</h2>
+
+        <p><strong>Паттерн состояния</strong> (state pattern) — классический объектно-ориентированный приём: у значения есть внутреннее состояние, представленное отдельным объектом, и поведение значения меняется в зависимости от этого состояния. Значение, которое хранит состояние, ничего не знает о деталях поведения — оно лишь делегирует вызовы текущему состоянию. Когда требования меняются, правится код одного состояния, а не всех методов подряд.</p>
+
+        <p>Покажем паттерн на примере публикации в блоге. Пост начинает жизнь как черновик, затем автор запрашивает рецензию, а после одобрения пост публикуется. Важное правило: метод <code>content</code> возвращает текст только у опубликованного поста, поэтому случайно показать миру недоделанный черновик нельзя. Остальные вызовы, например одобрение черновика, ни к чему не приводят.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — желаемое поведение API блога"><code>use blog::Post;
+
+fn main() {
+    let mut post = Post::new();
+
+    post.add_text("Я съел салат на обед");
+    assert_eq!("", post.content());
+
+    post.request_review();
+    assert_eq!("", post.content());
+
+    post.approve();
+    assert_eq!("Я съел салат на обед", post.content());
+}</code></pre>
+
+        <p>Пользователь работает только с типом <code>Post</code>, а переходы между состояниями скрыты внутри него. Сначала реализуем это «по-объектному»: с трейтом <code>State</code> и тремя структурами <code>Draft</code>, <code>PendingReview</code> и <code>Published</code>. Поле <code>state</code> будет иметь тип <code>Option&lt;Box&lt;dyn State&gt;&gt;</code>.</p>
+
+        <h3>Классический паттерн состояния с dyn State</h3>
+        <p>Методы состояний, меняющие состояние, принимают <code>self: Box&lt;Self&gt;</code>: они забирают старый объект состояния по владению и возвращают новый. Чтобы забрать значение из поля <code>state</code>, используется <code>Option::take</code>: на мгновение в поле остаётся <code>None</code>, зато прежнее состояние можно переместить в вызываемый метод и заменить результатом.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs — паттерн состояния через Box&lt;dyn State&gt;"><code>pub struct Post {
+    state: Option&lt;Box&lt;dyn State&gt;&gt;,
+    content: String,
+}
+
+impl Post {
+    pub fn new() -&gt; Post {
+        Post {
+            state: Some(Box::new(Draft {})),
+            content: String::new(),
+        }
+    }
+
+    pub fn add_text(&amp;mut self, text: &amp;str) {
+        self.content.push_str(text);
+    }
+
+    pub fn content(&amp;self) -&gt; &amp;str {
+        self.state.as_ref().unwrap().content(self)
+    }
+
+    pub fn request_review(&amp;mut self) {
+        if let Some(s) = self.state.take() {
+            self.state = Some(s.request_review())
+        }
+    }
+
+    pub fn approve(&amp;mut self) {
+        if let Some(s) = self.state.take() {
+            self.state = Some(s.approve())
+        }
+    }
+}
+
+trait State {
+    fn request_review(self: Box&lt;Self&gt;) -&gt; Box&lt;dyn State&gt;;
+    fn approve(self: Box&lt;Self&gt;) -&gt; Box&lt;dyn State&gt;;
+
+    fn content&lt;'a&gt;(&amp;self, post: &amp;'a Post) -&gt; &amp;'a str {
+        ""
+    }
+}
+
+struct Draft {}
+
+impl State for Draft {
+    fn request_review(self: Box&lt;Self&gt;) -&gt; Box&lt;dyn State&gt; {
+        Box::new(PendingReview {})
+    }
+
+    fn approve(self: Box&lt;Self&gt;) -&gt; Box&lt;dyn State&gt; {
+        self
+    }
+}
+
+struct PendingReview {}
+
+impl State for PendingReview {
+    fn request_review(self: Box&lt;Self&gt;) -&gt; Box&lt;dyn State&gt; {
+        self
+    }
+
+    fn approve(self: Box&lt;Self&gt;) -&gt; Box&lt;dyn State&gt; {
+        Box::new(Published {})
+    }
+}
+
+struct Published {}
+
+impl State for Published {
+    fn request_review(self: Box&lt;Self&gt;) -&gt; Box&lt;dyn State&gt; {
+        self
+    }
+
+    fn approve(self: Box&lt;Self&gt;) -&gt; Box&lt;dyn State&gt; {
+        self
+    }
+
+    fn content&lt;'a&gt;(&amp;self, post: &amp;'a Post) -&gt; &amp;'a str {
+        &amp;post.content
+    }
+}</code></pre>
+
+        <p>Разберём ключевые места. В <code>Post::new</code> поле <code>state</code> получает <code>Some(Box::new(Draft {}))</code>, поэтому новый пост всегда черновик, а приватность поля не даёт создать его сразу опубликованным. <code>request_review</code> на <code>Draft</code> возвращает <code>PendingReview</code>, а на <code>PendingReview</code> и <code>Published</code> — <code>self</code>, то есть повторный запрос ничего не меняет. <code>approve</code> переводит <code>PendingReview</code> в <code>Published</code>, но оставляет <code>Draft</code> черновиком.</p>
+
+        <p>Метод <code>content</code> у <code>Post</code> делегирует вызов состоянию: <code>as_ref()</code> берёт ссылку из <code>Option</code>, не перемещая её, а <code>unwrap()</code> безопасен, потому что после любого публичного метода в поле снова лежит <code>Some</code>. Благодаря deref coercion вызов <code>.content(self)</code> работает через <code>&amp;Box&lt;dyn State&gt;</code>. В трейте у <code>content</code> есть реализация по умолчанию, возвращающая пустую строку; её наследуют <code>Draft</code> и <code>PendingReview</code>, а <code>Published</code> переопределяет метод и возвращает <code>&amp;post.content</code>.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Почему self: Box&lt;Self&gt;, а не &amp;mut self</p>
+          <p>Методу перехода нужно забрать старое состояние по владению и превратить его в новое. Если бы он принимал <code>&amp;mut self</code>, старое значение осталось бы на месте, и пришлось бы либо копировать его, либо менять enum состояний. <code>self: Box&lt;Self&gt;</code> гарантирует, что после вызова старый <code>Box</code> больше не существует.</p>
+        </div>
+
+        <h3>Почему не enum? Переписываем через enum State</h3>
+        <p>Приватное поле <code>Option&lt;Box&lt;dyn State&gt;&gt;</code> тянет за собой кучу под каждое состояние, динамическую диспетчеризацию и временное <code>None</code>. В Rust ту же машину состояний естественнее описать перечислением <code>enum State</code> с вариантами <code>Draft</code>, <code>PendingReview</code> и <code>Published</code>. Размер <code>State</code> известен, аллокаций нет, а <code>match</code> проверяет все варианты исчерпывающе.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs — Post с enum State"><code>#[derive(Clone, Copy)]
+enum State {
+    Draft,
+    PendingReview,
+    Published,
+}
+
+pub struct Post {
+    state: State,
+    content: String,
+}
+
+impl Post {
+    pub fn new() -&gt; Post {
+        Post {
+            state: State::Draft,
+            content: String::new(),
+        }
+    }
+
+    pub fn add_text(&amp;mut self, text: &amp;str) {
+        self.content.push_str(text);
+    }
+
+    pub fn content(&amp;self) -&gt; &amp;str {
+        match self.state {
+            State::Published =&gt; &amp;self.content,
+            _ =&gt; "",
+        }
+    }
+
+    pub fn request_review(&amp;mut self) {
+        self.state = match self.state {
+            State::Draft =&gt; State::PendingReview,
+            _ =&gt; self.state,
+        };
+    }
+
+    pub fn approve(&amp;mut self) {
+        self.state = match self.state {
+            State::PendingReview =&gt; State::Published,
+            _ =&gt; self.state,
+        };
+    }
+}</code></pre>
+
+        <p>Главное свойство сохранилось: <code>content</code> возвращает текст только тогда, когда состояние равно <code>Published</code>. Пока пост в <code>Draft</code> или <code>PendingReview</code>, метод возвращает пустую строку, даже если <code>add_text</code> уже наполнил поле. Приватное поле <code>state</code> по-прежнему нельзя изменить снаружи, так что обойти автомат нельзя.</p>
+
+        <p>Переходы стали обычными <code>match</code>: <code>request_review</code> срабатывает только из <code>Draft</code>, а <code>approve</code> — только из <code>PendingReview</code>. Во всех остальных случаях возвращается <code>self.state</code>, и состояние не меняется. Ветка <code>_</code> значит «любое другое состояние»; если позже добавить вариант, компилятор не заставит править эти методы, но <code>content</code> по-прежнему будет считать всё, кроме <code>Published</code>, неопубликованным.</p>
+
+        <p>Можно пойти ещё дальше и сделать недопустимые состояния непредставимыми. Для этого заводят отдельные типы <code>DraftPost</code>, <code>PendingReviewPost</code> и <code>Post</code>, где методы перехода потребляют <code>self</code> и возвращают новый тип. У черновика и поста на рецензии вообще нет метода <code>content</code>, поэтому попытка прочитать их содержимое становится ошибкой компиляции, а не пустой строкой в рантайме. Это подход «состояние в типах» (typestate), и он требует переписывать переменную через затенение: <code>let post = post.request_review();</code>.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — состояние в типах"><code>use blog::Post;
+
+fn main() {
+    let mut post = Post::new();
+
+    post.add_text("Я съел салат на обед");
+
+    let post = post.request_review();
+    let post = post.approve();
+
+    assert_eq!("Я съел салат на обед", post.content());
+}</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Подход</th><th>Проверка правил</th><th>Память и скорость</th><th>Гибкость</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>Box&lt;dyn State&gt;</code></td><td>В рантайме, методы делегируют состояние</td><td>Куча и виртуальные вызовы</td><td>Легко добавить состояние: новый тип и <code>impl</code></td></tr>
+              <tr><td><code>enum State</code></td><td>В рантайме, но без динамики; <code>content</code> проверяет вариант</td><td>Без кучи, обычный <code>match</code></td><td>Новое состояние — новый вариант и правка <code>match</code></td></tr>
+              <tr><td>Типы состояний (typestate)</td><td>На этапе компиляции: неверный вызов не собирается</td><td>Без кучи, нулевая цена в рантайме</td><td>Больше типов и shadowing в коде пользователя</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Компромиссы паттерна состояния</h3>
+        <p>У объектного варианта есть сильная сторона: чтобы понять, как ведёт себя опубликованный пост, достаточно открыть <code>impl State for Published</code>. Методы <code>Post</code> не содержат ни одного <code>match</code> по состояниям, а добавление нового состояния — это новый тип и реализация трейта в одном месте. Код легко расширять: можно добавить <code>reject</code>, требовать два одобрения или запретить <code>add_text</code> вне черновика.</p>
+
+        <p>Но есть и слабые места. Состояния связаны друг с другом: если между <code>PendingReview</code> и <code>Published</code> появится <code>Scheduled</code>, придётся менять реализацию <code>PendingReview</code>. Код частично дублируется: <code>request_review</code> и <code>approve</code> у <code>Post</code> устроены одинаково, а реализации по умолчанию в трейте не спасают, потому что трейт-объект не знает конкретного <code>Self</code> и не может вернуть <code>self</code> как <code>Box&lt;dyn State&gt;</code>.</p>
+
+        <p>Наконец, объектный вариант не задействует главные сильные стороны Rust — владение и систему типов. Недопустимый переход в нём остаётся возможным вызовом, который просто ничего не делает; ошибка не видна компилятору. Enum-версия убирает накладные расходы, но правила всё ещё проверяются в рантайме. Typestate-версия переносит проверку в компилятор: опубликовать черновик или прочитать содержимое рецензируемого поста просто не получится собрать.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Осторожно с unwrap и Option</p>
+          <p>В объектной версии <code>self.state.as_ref().unwrap()</code> безопасен только потому, что все публичные методы <code>Post</code> заканчивают работу с <code>Some</code>. Если добавить метод, который заберёт состояние и забудет его вернуть, <code>content</code> запаникует. <code>Option</code> здесь — техническая необходимость для перемещения из <code>&amp;mut self</code>, а не часть бизнес-логики.</p>
+        </div>
+
+        <div class="callout pitfall">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Ловушка: копировать ООП-паттерн вслепую</p>
+          <p>Паттерн состояния из мира классов в Rust работает, но часто оказывается тяжелее нужного. Если состояний немного и они не несут данных, начните с <code>enum</code> и <code>match</code>. Если важно, чтобы неверный переход не компилировался, попробуйте отдельные типы. <code>Box&lt;dyn State&gt;</code> оправдан, когда состояний много, они добавляются извне или содержат разнородные данные и поведение.</p>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Правило выбора</p>
+          <p>Спрашивайте себя не «как это сделали бы в Java», а «что должно быть невозможно». Если ошибка должна ловиться компилятором — кодируйте состояние в типах. Если достаточно запретить его в рантайме без аллокаций — берите <code>enum</code>. Если нужна максимальная расширяемость новыми типами — берите <code>dyn Trait</code> и миритесь с косвенными вызовами.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Зачем в <code>Post</code> с <code>Box&lt;dyn State&gt;</code> поле <code>state</code> обёрнуто в <code>Option</code> и используется <code>take()</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Чтобы переместить текущее состояние по владению в метод <code>request_review</code> или <code>approve</code>, который принимает <code>self: Box&lt;Self&gt;</code>. Из-за <code>&amp;mut self</code> напрямую переместить поле нельзя, поэтому <code>take()</code> забирает <code>Some</code> и оставляет <code>None</code>, а затем результат вызова записывается обратно. Это также не даёт использовать старое состояние после перехода.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>В чём разница между <code>request_review</code> у <code>Draft</code> и у <code>PendingReview</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>Draft::request_review</code> возвращает новый <code>Box::new(PendingReview {})</code> — происходит переход в следующее состояние. <code>PendingReview::request_review</code> возвращает <code>self</code>, потому что повторный запрос рецензии не должен ничего менять. В обоих случаях метод потребляет <code>Box&lt;Self&gt;</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>content</code> в версии с <code>Box&lt;dyn State&gt;</code> требует времени жизни <code>'a</code>, а в версии с <code>enum State</code> — нет?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>В трейт-версии <code>State::content</code> получает <code>&amp;self</code> (состояние) и <code>post: &amp;'a Post</code>, а возвращает ссылку на поле <code>post.content</code>. Компилятор должен знать, что возвращаемая ссылка живёт столько же, сколько <code>post</code>, поэтому время жизни явно связывают с параметром. В версии с <code>enum</code> метод <code>content</code> объявлен прямо на <code>Post</code> и возвращает <code>&amp;self.content</code>; время жизни выводится автоматически из <code>&amp;self</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Версия с <code>enum State</code> безопаснее объектной, но почему её нельзя считать полностью типобезопасной?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Недопустимые состояния всё ещё представимы: у <code>Post</code> с <code>State::Draft</code> можно вызвать <code>approve</code> или <code>content</code>, и это скомпилируется. Просто методы ничего не сделают или вернут пустую строку — проверка происходит в рантайме. Полностью типобезопасный вариант — отдельные типы <code>DraftPost</code>, <code>PendingReviewPost</code> и <code>Post</code> с потребляющими <code>self</code> методами перехода: тогда неверный вызов не собирается.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li><strong>ООП в Rust</strong> держится на структурах и перечислениях с <code>impl</code>: данные плюс методы дают объекты в смысле банды четырёх, а <code>pub</code> обеспечивает инкапсуляцию.</li>
+            <li><strong>Наследования нет.</strong> Код переиспользуют через методы трейтов по умолчанию и обобщения, а полиморфизм получают через <code>T: Trait</code> (статически) или <code>dyn Trait</code> (динамически). Композиция гибче и не навязывает лишние поля и методы.</li>
+            <li><strong>Трейт-объект</strong> пишется как <code>dyn Trait</code> и всегда живёт за указателем: <code>Box&lt;dyn Trait&gt;</code>, <code>&amp;dyn Trait</code>, <code>&amp;mut dyn Trait</code>, <code>Rc&lt;dyn Trait&gt;</code>. Он хранит указатель на данные и указатель на таблицу методов.</li>
+            <li>Трейт-объект <strong>стирает конкретный тип</strong>: через него доступны только методы трейта, зато в <code>Vec&lt;Box&lt;dyn Draw&gt;&gt;</code> можно смешивать любые реализующие <code>Draw</code> типы. Компилятор проверяет трейт заранее — ошибка <code>E0277</code>.</li>
+            <li><strong>Мономорфизация</strong> обобщений даёт статическую диспетчеризацию и отдельную копию кода на каждый тип. <strong>Трейт-объекты</strong> дают одну реализацию и динамическую диспетчеризацию: вызов идёт через таблицу методов, поэтому его нельзя встроить.</li>
+            <li><code>dyn Trait</code> — динамически размерный тип (DST), как <code>[T]</code> и <code>str</code>. Не всякий трейт допускает трейт-объект: действуют правила dyn-совместимости (object safety).</li>
+            <li><strong>Паттерн состояния</strong> можно реализовать через <code>Option&lt;Box&lt;dyn State&gt;&gt;</code> и <code>self: Box&lt;Self&gt;</code>, но в Rust его часто заменяет <code>enum State</code> с <code>match</code>: без кучи и виртуальных вызовов, с явными переходами.</li>
+            <li><strong>Состояние в типах</strong> (typestate) идёт дальше: <code>DraftPost</code>, <code>PendingReviewPost</code> и <code>Post</code> с методами, потребляющими <code>self</code>, делают неверные переходы ошибкой компиляции. Цена — больше типов и shadowing в вызывающем коде.</li>
+            <li>Выбор подхода — это компромисс: <code>dyn Trait</code> даёт расширяемость, <code>enum</code> — простоту и скорость, типобезопасность — раннее обнаружение ошибок. Не тащите ООП-паттерны в Rust автоматически, используйте сильные стороны владения и типов.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Вы разобрались с инкапсуляцией, композицией, трейт-объектами и паттерном состояния. Следующая глава — <strong>«Шаблоны и сопоставление с образцом»</strong> (глава 19): вспомним, где вообще можно использовать шаблоны, чем отличаются опровержимые и неопровержимые образцы и как устроен весь синтаксис сопоставления с образцом — от <code>match</code> и <code>if let</code> до деструктуризации структур, перечислений и ссылок.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch18-00-oop.html" target="_blank" rel="noopener">The Rust Programming Language, глава 18</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>
