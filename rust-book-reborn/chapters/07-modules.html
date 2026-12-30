@@ -1,0 +1,748 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 7. Пакеты, крейты и модули — Rust понятно</title>
+  <meta name="description" content="Как устроены большие проекты на Rust: пакеты, крейты, модули, пути, ключевое слово use, приватность и модули в отдельных файлах.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="07-modules">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 7</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 7 <span class="dot"></span> 3-е издание <span class="dot"></span> ~30 мин</div>
+          <h1>Пакеты, крейты и модули</h1>
+          <p class="lead">Пока программа помещается в один файл, об организации можно не думать. Но чем больше кода, тем важнее ответить на два вопроса: <strong>где что лежит</strong> и <strong>что снаружи можно использовать</strong>. Для этого в Rust есть система модулей: пакеты, крейты, модули, пути и <code>use</code>.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 30 мин чтения</span>
+            <span class="chip">Уровень: новичок</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><strong>Крейт</strong> (crate) — единица компиляции. Бывает бинарным (есть <code>main</code>) или библиотечным (без <code>main</code>). <strong>Пакет</strong> (package) — набор крейтов плюс <code>Cargo.toml</code>.</li>
+            <li><code>src/main.rs</code> — корень бинарного крейта, <code>src/lib.rs</code> — библиотечного. В пакете может быть много бинарных крейтов, но не больше одного библиотечного.</li>
+            <li><code>mod имя { ... }</code> создаёт модуль — группу связанного кода. По умолчанию всё внутри модуля <strong>приватно</strong>; <code>pub</code> открывает модуль или элемент для внешнего кода.</li>
+            <li>Путь бывает <strong>абсолютным</strong> (от <code>crate</code> для своего крейта или от имени внешнего крейта) и <strong>относительным</strong> (от текущего модуля). <code>self</code> — текущий модуль, <code>super</code> — родительский.</li>
+            <li><code>use</code> создаёт сокращение-псевдоним в текущей области видимости. <code>pub use</code> не только импортирует, но и <strong>реэкспортирует</strong> имя для других; <code>as</code> переименовывает, <code>{} </code> объединяет пути, <code>*</code> импортирует всё публичное.</li>
+            <li>Модули можно вынести в файлы: <code>mod garden;</code> ищет <code>src/garden.rs</code> или <code>src/garden/mod.rs</code>; вложенный <code>mod vegetables;</code> из <code>garden.rs</code> ищет <code>src/garden/vegetables.rs</code>.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="pakety-i-kreity" data-keywords="пакет package крейт crate бинарный binary библиотечный library Cargo.toml src/main.rs src/lib.rs src/bin crate root корень крейта rustc cargo new библиотека модуль">Пакеты и крейты</h2>
+
+        <p>Начнём с двух самых крупных единиц: крейта и пакета.</p>
+
+        <p><strong>Крейт</strong> (crate) — это наименьший объём кода, который компилятор Rust рассматривает за один раз. Даже когда вы запускаете <code>rustc main.rs</code> и передаёте один файл, компилятор считает этот файл отдельным крейтом. Внутри крейта могут быть модули, в том числе в других файлах.</p>
+
+        <p>Крейты бывают двух видов:</p>
+        <ul>
+          <li><strong>Бинарный крейт</strong> (binary crate) — программа, которая компилируется в исполняемый файл. В нём обязательно есть функция <code>main</code>. Все проекты, которые мы писали до сих пор, были бинарными крейтами.</li>
+          <li><strong>Библиотечный крейт</strong> (library crate) — код, предназначенный для использования другими проектами. Функции <code>main</code> в нём нет, исполняемый файл он не создаёт. Пример — крейт <code>rand</code> из главы 2: он даёт возможность генерировать случайные числа.</li>
+        </ul>
+
+        <p>У каждого крейта есть <strong>корень крейта</strong> (crate root) — файл, с которого компилятор начинает работу и который образует корневой модуль крейта. В бинарном крейте по соглашению это <code>src/main.rs</code>, в библиотечном — <code>src/lib.rs</code>.</p>
+
+        <p><strong>Пакет</strong> (package) — это один или несколько крейтов, которые дают некоторый набор функций. В пакете есть файл <code>Cargo.toml</code> с описанием, как собирать его крейты. Сам Cargo — тоже пакет: в нём есть бинарный крейт (команда <code>cargo</code>) и библиотечный крейт, от которого этот бинарный зависит.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Сколько чего может быть в пакете</p>
+          <ul>
+            <li>Бинарных крейтов — <strong>сколько угодно</strong>.</li>
+            <li>Библиотечный крейт — <strong>не больше одного</strong>.</li>
+            <li>Всего крейтов — <strong>минимум один</strong> (хотя бы один бинарный или один библиотечный).</li>
+          </ul>
+        </div>
+
+        <p>Посмотрим, что создаёт команда <code>cargo new my-project</code>:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo new my-project
+     Created binary (application) `my-project` package
+$ ls my-project
+Cargo.toml
+src
+$ ls my-project/src
+main.rs</code></pre>
+
+        <p>В каталоге появился <code>Cargo.toml</code> — значит, это пакет. Внутри <code>src</code> лежит <code>main.rs</code> — корень бинарного крейта с тем же именем <code>my-project</code>. Откройте <code>Cargo.toml</code>: про <code>src/main.rs</code> там нет ни строчки. Cargo просто следует соглашению:</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Файл</th><th>Что означает</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>src/main.rs</code></td><td>Есть бинарный крейт с именем пакета; это его корень</td></tr>
+              <tr><td><code>src/lib.rs</code></td><td>Есть библиотечный крейт с именем пакета; это его корень</td></tr>
+              <tr><td><code>src/bin/имя.rs</code></td><td>Ещё один отдельный бинарный крейт (каждый файл — свой крейт)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Если в пакете есть и <code>src/main.rs</code>, и <code>src/lib.rs</code>, то крейтов два: бинарный и библиотечный, оба с именем пакета. А если положить файлы в <code>src/bin</code>, то каждый из них станет отдельным бинарным крейтом.</p>
+
+        <details class="quiz">
+          <summary>Может ли в одном пакете быть два библиотечных крейта?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Нет. Библиотечный крейт в пакете может быть только один (<code>src/lib.rs</code>). А вот бинарных крейтов — сколько угодно: основной <code>src/main.rs</code> и дополнительные в <code>src/bin/</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Чем крейт отличается от пакета?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Крейт — единица компиляции (дерево модулей, которое даёт библиотеку или исполняемый файл). Пакет — это <code>Cargo.toml</code> плюс один или несколько крейтов. Один пакет может содержать несколько бинарных крейтов и один библиотечный.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="moduli" data-keywords="модуль module mod модули модульная система приватность privacy pub по умолчанию приватно module tree дерево модулей crate корень модуля front_of_house hosting serving потомок родитель сосед sibling вложенные модули">Модули</h2>
+
+        <p>Модули позволяют группировать связанный код внутри крейта и управлять тем, что видно снаружи. Именно они задают структуру проекта.</p>
+
+        <p>Представим библиотечный крейт <code>restaurant</code> — ресторан. В нём есть «зал» (front of house), где официанты принимают заказы, и «кухня с подсобками» (back of house), где готовят. Вот как это описать модулями:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>mod front_of_house {
+    mod hosting {
+        fn add_to_waitlist() {}
+
+        fn seat_at_table() {}
+    }
+
+    mod serving {
+        fn take_order() {}
+
+        fn serve_order() {}
+
+        fn take_payment() {}
+    }
+}</code></pre>
+
+        <p>Модуль объявляется ключевым словом <code>mod</code>, затем идёт имя и тело в фигурных скобках. Внутри модуля можно держать другие модули (здесь <code>hosting</code> и <code>serving</code>), а также структуры, перечисления, константы, трейты и функции.</p>
+
+        <p>Имена модулей подсказывают, зачем они нужны: код разбит на смысловые группы, и искать нужное становится проще. Когда в проект добавляют новую функцию, сразу понятно, в какой модуль её положить.</p>
+
+        <p>Содержимое <code>src/lib.rs</code> образует модуль <code>crate</code> в самом верху иерархии. Все остальные модули вложены в него. Схема выглядит так:</p>
+
+        <pre data-lang="text" data-title="Дерево модулей"><code>crate
+ └── front_of_house
+     ├── hosting
+     │   ├── add_to_waitlist
+     │   └── seat_at_table
+     └── serving
+         ├── take_order
+         ├── serve_order
+         └── take_payment</code></pre>
+
+        <p>Те же термины, что и в файловой системе:</p>
+        <ul>
+          <li><code>hosting</code> вложен в <code>front_of_house</code>, то есть <code>front_of_house</code> — <strong>родитель</strong> (parent), а <code>hosting</code> — <strong>потомок</strong> (child).</li>
+          <li><code>hosting</code> и <code>serving</code> лежат на одном уровне, поэтому они <strong>соседи</strong> (siblings).</li>
+          <li>Вся иерархия начинается с неявного корневого модуля <code>crate</code>.</li>
+        </ul>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: модуль (module)</p>
+          <p>Модуль — именованная группа элементов кода. Объявляется через <code>mod имя { ... }</code>. Вложенные модули образуют дерево с корнем <code>crate</code>. Модули управляют не только организацией, но и <strong>приватностью</strong>: по умолчанию их содержимое закрыто от родительских модулей.</p>
+        </div>
+
+        <h3>Памятка: как компилятор ищет модули</h3>
+        <p>Это краткая шпаргалка на весь раздел. К каждому пункту мы ещё вернёмся.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Что делаем</th><th>Где компилятор ищет код</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>mod garden;</code> в корне крейта</td><td>Прямо в файле (если вместо <code>;</code> фигурные скобки), в <code>src/garden.rs</code> или в <code>src/garden/mod.rs</code></td></tr>
+              <tr><td><code>mod vegetables;</code> внутри <code>src/garden.rs</code></td><td>Прямо в файле, в <code>src/garden/vegetables.rs</code> или в <code>src/garden/vegetables/mod.rs</code></td></tr>
+              <tr><td>Обратиться к типу <code>Asparagus</code> из другого модуля</td><td><code>crate::garden::vegetables::Asparagus</code> — при условии, что путь открыт через <code>pub</code></td></tr>
+              <tr><td>Сделать модуль или элемент публичным</td><td><code>pub mod garden;</code>, <code>pub fn ...</code>, <code>pub struct ...</code></td></tr>
+              <tr><td>Сократить длинный путь</td><td><code>use crate::garden::vegetables::Asparagus;</code> — дальше можно писать просто <code>Asparagus</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Посмотрите, как это выглядит в настоящем (пусть и маленьком) проекте. Бинарный крейт <code>backyard</code>:</p>
+
+        <pre data-lang="text" data-title="структура файлов"><code>backyard
+├── Cargo.lock
+├── Cargo.toml
+└── src
+    ├── garden
+    │   └── vegetables.rs
+    ├── garden.rs
+    └── main.rs</code></pre>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use crate::garden::vegetables::Asparagus;
+
+pub mod garden;
+
+fn main() {
+    let plant = Asparagus {};
+    println!("I'm growing {plant:?}!");
+}</code></pre>
+
+        <pre data-lang="rust" data-title="src/garden.rs"><code>pub mod vegetables;</code></pre>
+
+        <pre data-lang="rust" data-title="src/garden/vegetables.rs"><code>#[derive(Debug)]
+pub struct Asparagus {}</code></pre>
+
+        <p>Строка <code>pub mod garden;</code> говорит компилятору: «возьми код модуля <code>garden</code> из <code>src/garden.rs</code>». Там <code>pub mod vegetables;</code> подключает <code>src/garden/vegetables.rs</code>. А <code>use</code> в начале <code>main.rs</code> позволяет обращаться к <code>Asparagus</code> по короткому имени.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> <code>mod</code> и <code>pub mod</code> — не одно и то же</p>
+          <p>Без <code>pub</code> модуль <code>garden</code> был бы приватним, и строка <code>use crate::garden::...</code> не скомпилировалась бы: снаружи к нему нельзя обратиться. <code>pub</code> делает модуль видимым для родителя, но его содержимое всё равно остаётся приватным, пока вы не пометите его отдельно. Подробнее — в разделе о путях.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Где компилятор будет искать код для <code>mod vegetables;</code>, объявленного в <code>src/garden.rs</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>В <code>src/garden/vegetables.rs</code> или в <code>src/garden/vegetables/mod.rs</code>. Или прямо в том же файле, если после <code>mod vegetables</code> вместо точки с запятой стоят фигурные скобки с телом модуля.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>hosting</code> и <code>serving</code> называют соседями?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Потому что они объявлены внутри одного родительского модуля <code>front_of_house</code> и лежат в дереве модулей на одном уровне.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="puti" data-keywords="путь path абсолютный путь относительный путь crate super self :: идентификатор приватность pub E0603 приватный модуль приватная функция структура поля структуры pub struct pub enum варианты перечисления breakfast seasonal_fruit публичный API модульное дерево">Пути</h2>
+
+        <p>Чтобы указать, где в дереве модулей находится элемент, используется <strong>путь</strong> (path). Как и в файловой системе, путь строится из имён, разделённых <code>::</code>.</p>
+
+        <p>Путь бывает двух видов:</p>
+        <ul>
+          <li><strong>Абсолютный</strong> начинается от корня крейта. Для своего кода — с ключевого слова <code>crate</code>, для внешнего крейта — с его имени (например, <code>std</code> или <code>rand</code>).</li>
+          <li><strong>Относительный</strong> начинается от текущего модуля: с имени соседнего элемента, с <code>self</code> (текущий модуль) или с <code>super</code> (родительский модуль).</li>
+        </ul>
+
+        <p>Вернёмся к <code>add_to_waitlist</code>. Попробуем вызвать её из функции <code>eat_at_restaurant</code>, определённой на верхнем уровне крейта:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>mod front_of_house {
+    mod hosting {
+        fn add_to_waitlist() {}
+    }
+}
+
+pub fn eat_at_restaurant() {
+    // Абсолютный путь
+    crate::front_of_house::hosting::add_to_waitlist();
+
+    // Относительный путь
+    front_of_house::hosting::add_to_waitlist();
+}</code></pre>
+
+        <p>Первый путь начинается с <code>crate</code> — это аналог <code>/</code> в начале пути к файлу. Второй начинается с <code>front_of_house</code> — модуля на том же уровне, что и <code>eat_at_restaurant</code>, поэтому путь относительный.</p>
+
+        <p>Какой вариант выбрать? Зависит от того, что вероятнее переедет. Если код, который пользуется функцией, переместят в другой модуль, абсолютный путь уцелеет, а относительный придётся править. Если переедет сама функция вместе с окружающим кодом, может быть наоборот. Обычно предпочитают абсолютные пути: определения и вызовы чаще меняют независимо друг от друга.</p>
+
+        <p>Но сейчас этот код не скомпилируется. Проверим:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo build
+   Compiling restaurant v0.1.0 (file:///projects/restaurant)
+error[E0603]: module `hosting` is private
+  --&gt; src/lib.rs:9:28
+   |
+ 9 |     crate::front_of_house::hosting::add_to_waitlist();
+   |                            ^^^^^^^ private module
+
+error[E0603]: module `hosting` is private
+  --&gt; src/lib.rs:12:21
+   |
+12 |     front_of_house::hosting::add_to_waitlist();
+   |                     ^^^^^^^ private module
+
+For more information about this error, try `rustc --explain E0603`.
+error: could not compile `restaurant` (lib) due to 2 previous errors</code></pre>
+
+        <p>Пути правильные, но модуль <code>hosting</code> приватный. В Rust <strong>всё по умолчанию приватно</strong>: функции, методы, структуры, перечисления, модули, константы. Родитель не может заглянуть в приватное содержимое дочернего модуля. А вот потомок видеть предков может.</p>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Аналогия с рестораном</p>
+          <p>Правила приватности как служебные помещения ресторана: посетители не видят, что происходит за дверью с надписью «Только для персонала», а сотрудники свободно перемещаются по всему заведению. Дочерние модули «видят» предков, потому что знают контекст, в котором объявлены, а родители — нет.</p>
+        </div>
+
+        <h3>Открываем путь ключевым словом <code>pub</code></h3>
+        <p>Добавим <code>pub</code> перед <code>mod hosting</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>mod front_of_house {
+    pub mod hosting {
+        fn add_to_waitlist() {}
+    }
+}
+
+pub fn eat_at_restaurant() {
+    crate::front_of_house::hosting::add_to_waitlist();
+    front_of_house::hosting::add_to_waitlist();
+}</code></pre>
+
+        <p>Всё ещё не компилируется, но ошибка изменилась:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo build
+error[E0603]: function `add_to_waitlist` is private
+  --&gt; src/lib.rs:10:37
+   |
+10 |     crate::front_of_house::hosting::add_to_waitlist();
+   |                                     ^^^^^^^^^^^^^^^ private function</code></pre>
+
+        <p>Модуль <code>hosting</code> теперь доступен, но функция внутри него — нет. <code>pub</code> на модуле открывает только сам модуль, а не его содержимое. Нужно пометить и функцию:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>mod front_of_house {
+    pub mod hosting {
+        pub fn add_to_waitlist() {}
+    }
+}
+
+pub fn eat_at_restaurant() {
+    crate::front_of_house::hosting::add_to_waitlist();
+    front_of_house::hosting::add_to_waitlist();
+}</code></pre>
+
+        <p>Теперь компилируется. Разберём, почему работают оба пути:</p>
+        <ul>
+          <li>В абсолютном пути <code>crate</code> — корень. <code>front_of_house</code> не публичен, но <code>eat_at_restaurant</code> объявлен <strong>рядом</strong> с ним, в том же модуле, поэтому обратиться к <code>front_of_house</code> можно. <code>hosting</code> помечен <code>pub</code>, <code>add_to_waitlist</code> — тоже. Путь открыт.</li>
+          <li>В относительном пути логика та же, только отсчёт начинается с модуля, в котором находится <code>eat_at_restaurant</code>.</li>
+        </ul>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Публичный API — это контракт</p>
+          <p>Если вы делитесь библиотечным крейтом, всё публичное становится вашим API. Друзья по команде и другие проекты начинают зависеть от этих имён и сигнатур. Внутреннее (приватное) можно менять свободно. Подробнее о проектировании API — в Rust API Guidelines (ссылка в оригинале книги).</p>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Пакет с бинарным и библиотечным крейтом</p>
+          <p>Если в пакете есть и <code>src/main.rs</code>, и <code>src/lib.rs</code>, обычно почти весь код кладут в библиотечный крейт, а в <code>main.rs</code> оставляют только запуск. Тогда бинарный крейт обращается к библиотечному по имени пакета — как внешний пользователь, видя лишь публичный API. Это помогает проектировать API: вы одновременно и автор, и клиент.</p>
+        </div>
+
+        <h3>Относительные пути с <code>super</code></h3>
+        <p><code>super</code> позволяет начать относительный путь с родительского модуля — как <code>..</code> в файловой системе. Пример: повар исправляет заказ и сам выносит его клиенту.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>fn deliver_order() {}
+
+mod back_of_house {
+    fn fix_incorrect_order() {
+        cook_order();
+        super::deliver_order();
+    }
+
+    fn cook_order() {}
+}</code></pre>
+
+        <p>Функция <code>fix_incorrect_order</code> живёт в <code>back_of_house</code>. <code>super</code> поднимается к родителю — корню <code>crate</code>, где и находится <code>deliver_order</code>. Такой путь удобно использовать, когда модуль и функция, вероятно, будут переезжать вместе: правок при реорганизации меньше.</p>
+
+        <h3>Публичные структуры и перечисления</h3>
+        <p>С <code>pub</code> у структур есть нюанс: он делает публичной саму структуру, но <strong>поля остаются приватными</strong>. Каждое поле открывают отдельно.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>mod back_of_house {
+    pub struct Breakfast {
+        pub toast: String,
+        seasonal_fruit: String,
+    }
+
+    impl Breakfast {
+        pub fn summer(toast: &amp;str) -&gt; Breakfast {
+            Breakfast {
+                toast: String::from(toast),
+                seasonal_fruit: String::from("peaches"),
+            }
+        }
+    }
+}
+
+pub fn eat_at_restaurant() {
+    let mut meal = back_of_house::Breakfast::summer("Rye");
+    meal.toast = String::from("Wheat");
+    println!("I'd like {} toast please", meal.toast);
+
+    // meal.seasonal_fruit = String::from("blueberries"); // ошибка: поле приватное
+}</code></pre>
+
+        <p>Клиент может выбрать хлеб (<code>toast</code>), но не сезонный фрукт (<code>seasonal_fruit</code>): его назначает повар. Снаружи поле <code>seasonal_fruit</code> недоступно ни на чтение, ни на запись.</p>
+
+        <p>И ещё: раз у <code>Breakfast</code> есть приватное поле, снаружи нельзя собрать экземпляр литералом структуры. Нужен публичный конструктор — здесь его роль играет <code>summer</code>. Без него создание <code>Breakfast</code> снаружи было бы невозможно.</p>
+
+        <p>С перечислениями проще: <code>pub enum</code> делает публичными <strong>все</strong> варианты сразу.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>mod back_of_house {
+    pub enum Appetizer {
+        Soup,
+        Salad,
+    }
+}
+
+pub fn eat_at_restaurant() {
+    let order1 = back_of_house::Appetizer::Soup;
+    let order2 = back_of_house::Appetizer::Salad;
+}</code></pre>
+
+        <p>Так сделано намеренно: перечисление без доступных вариантов бесполезно, и вешать <code>pub</code> на каждый вариант было бы утомительно. А структуры часто полезны и без доступа к полям, поэтому поля по умолчанию приватны.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Объявление</th><th>Что становится публичным</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>pub mod m</code></td><td>Только модуль <code>m</code>; его элементы — по-прежнему приватные</td></tr>
+              <tr><td><code>pub fn f</code>, <code>pub struct S</code></td><td>Сам элемент; поля структуры закрыты</td></tr>
+              <tr><td><code>pub struct S { pub x, y }</code></td><td>Структура и только поле <code>x</code>; <code>y</code> приватно</td></tr>
+              <tr><td><code>pub enum E</code></td><td>Перечисление и все его варианты</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему код с <code>pub mod hosting</code>, но без <code>pub</code> у функции <code>add_to_waitlist</code>, не компилируется?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>pub</code> у модуля открывает только сам модуль, но не его содержимое. Функция внутри всё ещё приватная, и компилятор выдаёт <code>E0603: function add_to_waitlist is private</code>. Нужно добавить <code>pub fn add_to_waitlist</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что делает <code>super::deliver_order()</code> внутри модуля <code>back_of_house</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Начинает относительный путь с родительского модуля. Если <code>back_of_house</code> объявлен в корне крейта, <code>super</code> — это <code>crate</code>, и вызов найдёт <code>deliver_order</code> на верхнем уровне. Это аналог перехода на уровень вверх через <code>..</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Можно ли снаружи изменить поле <code>seasonal_fruit</code> структуры <code>Breakfast</code>, если у неё стоит <code>pub</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Нет. <code>pub</code> перед <code>struct</code> открывает только саму структуру. Поле <code>seasonal_fruit</code> без собственного <code>pub</code> остаётся приватным, поэтому и читать, и записывать его снаружи нельзя.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="use" data-keywords="use pub use реэкспорт re-export as переименование alias вложенные пути nested paths glob * звёздочка self внешние пакеты external packages rand Cargo.toml std collections HashMap E0433 область видимости scope">Ключевое слово <code>use</code></h2>
+
+        <p>Писать длинные пути каждый раз неудобно. Ключевое слово <code>use</code> создаёт сокращение — как символическая ссылка в файловой системе. Один раз импортируем путь, дальше пользуемся коротким именем.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>mod front_of_house {
+    pub mod hosting {
+        pub fn add_to_waitlist() {}
+    }
+}
+
+use crate::front_of_house::hosting;
+
+pub fn eat_at_restaurant() {
+    hosting::add_to_waitlist();
+}</code></pre>
+
+        <p>Теперь <code>hosting</code> — допустимое имя в области видимости крейта. Правила приватности при этом никто не отменял: <code>use</code> не делает недоступное доступным.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> <code>use</code> действует только в своей области</p>
+          <p><code>use</code> создаёт псевдоним только в том модуле, где написано. Если переместить <code>eat_at_restaurant</code> в дочерний модуль <code>customer</code>, строка <code>hosting::add_to_waitlist()</code> перестанет компилироваться: <code>error[E0433]: cannot find module or crate `hosting` in this scope</code>, а компилятор вдобавок предупредит, что импорт остался неиспользованным. Исправление — перенести <code>use</code> внутрь <code>customer</code> или обратиться через <code>super::hosting</code>.</p>
+        </div>
+
+        <h3>Как принято писать <code>use</code></h3>
+        <p>Тот же результат можно получить, импортировав сразу функцию:</p>
+
+        <pre data-lang="rust" data-title="неидиоматично"><code>use crate::front_of_house::hosting::add_to_waitlist;
+
+pub fn eat_at_restaurant() {
+    add_to_waitlist();
+}</code></pre>
+
+        <p>Но так в Rust обычно <strong>не</strong> делают. Для функций идиоматично импортировать родительский модуль: тогда при вызове видно <code>hosting::add_to_waitlist()</code>, и понятно, что функция не определена тут же. А вот структуры, перечисления и другие элементы принято импортировать полным путём:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::collections::HashMap;
+
+fn main() {
+    let mut map = HashMap::new();
+    map.insert(1, 2);
+}</code></pre>
+
+        <p>Жёсткой причины за этой конвенцией нет — просто так привыкли писать в сообществе Rust. Исключение — когда в одну область нужно притащить два элемента с одинаковыми именами: Rust не позволит им конфликтовать.</p>
+
+        <h3>Имена с <code>as</code> и конфликты</h3>
+        <p>Если нужны оба <code>Result</code> — из <code>std::fmt</code> и из <code>std::io</code>, — различают либо по родительским модулям, либо переименовывают один из них через <code>as</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>use std::fmt::Result;
+use std::io::Result as IoResult;
+
+fn function1() -&gt; Result {
+    Ok(())
+}
+
+fn function2() -&gt; IoResult&lt;()&gt; {
+    Ok(())
+}</code></pre>
+
+        <p>Оба варианта считаются идиоматичными — выбор за вами.</p>
+
+        <h3>Реэкспорт: <code>pub use</code></h3>
+        <p>По умолчанию импортированное имя приватно для своей области. Но можно сделать так, чтобы другие видели его как определённое здесь же: соединить <code>pub</code> и <code>use</code>. Это называется <strong>реэкспортом</strong> (re-export).</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>mod front_of_house {
+    pub mod hosting {
+        pub fn add_to_waitlist() {}
+    }
+}
+
+pub use crate::front_of_house::hosting;
+
+pub fn eat_at_restaurant() {
+    hosting::add_to_waitlist();
+}</code></pre>
+
+        <p>Без реэкспорта внешний код обращался бы к функции так: <code>restaurant::front_of_house::hosting::add_to_waitlist()</code> — и модуль <code>front_of_house</code> тоже пришлось бы делать публичным. С <code>pub use</code> снаружи доступен более короткий путь <code>restaurant::hosting::add_to_waitlist()</code>.</p>
+
+        <p>Реэкспорт полезен, когда внутренняя структура не совпадает с тем, как о ней думают пользователи. Внутри ресторана есть «зал» и «кухня», но посетителю не обязательно знать эту иерархию. <code>pub use</code> позволяет устроить код удобно внутри и одновременно представить аккуратный публичный API снаружи.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: реэкспорт (re-export)</p>
+          <p><code>pub use путь;</code> — импортирует элемент в текущий модуль и одновременно открывает его для внешнего кода. Снаружи он доступен по новому, более короткому или логичному пути. Основа удобных API библиотек.</p>
+        </div>
+
+        <h3>Внешние пакеты и стандартная библиотека</h3>
+        <p>Случайные числа из главы 2 давал внешний пакет <code>rand</code>. Чтобы им воспользоваться, в <code>Cargo.toml</code> добавляют строку:</p>
+
+        <pre data-lang="toml" data-title="Cargo.toml"><code>rand = "0.10.1"</code></pre>
+
+        <p>Cargo скачает пакет и его зависимости с crates.io. После этого <code>use</code> начинается с имени крейта:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>use std::io;
+use rand::prelude::*;
+
+fn main() {
+    let secret_number = rand::rng().random_range(1..=100);
+    // ...
+}</code></pre>
+
+        <p>Стандартная библиотека <code>std</code> — тоже внешний крейт. Её не нужно добавлять в <code>Cargo.toml</code>, потому что она поставляется вместе с Rust, но импортировать элементы из неё нужно: например, <code>use std::collections::HashMap;</code>.</p>
+
+        <h3>Вложенные пути и глобальный импорт</h3>
+        <p>Если из одного модуля нужно несколько элементов, длинные списки <code>use</code> можно свернуть. Вспомним игру из главы 2: там были две строки <code>use std::cmp::Ordering;</code> и <code>use std::io;</code>. Вместо них пишут одну:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::{cmp::Ordering, io};
+use rand::prelude::*;</code></pre>
+
+        <p>В фигурных скобках перечисляются различающиеся части путей. Приём работает на любом уровне. Если один путь — часть другого, например <code>std::io</code> и <code>std::io::Write</code>, общую часть выносят наружу, а вместо неё самой пишут <code>self</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>use std::io::{self, Write};</code></pre>
+
+        <p>А если нужно всё публичное содержимое модуля, используют звёздочку-<strong>глоб</strong>:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>use std::collections::*;</code></pre>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Осторожно с <code>*</code></p>
+          <p>Глобальный импорт становится трудно читать: непонятно, откуда взялось имя и что вообще в области видимости. А если зависимость в новой версии добавит элемент с тем же именем, что у вас, код внезапно перестанет компилироваться. Звёздочку часто используют в тестах, чтобы втянуть всё проверяемое, и в модулях вроде prelude.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Запись</th><th>Что делает</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>use std::io;</code></td><td>Импортирует модуль <code>io</code>; дальше пишем <code>io::Write</code></td></tr>
+              <tr><td><code>use std::io::Write;</code></td><td>Импортирует трейт <code>Write</code> по короткому имени</td></tr>
+              <tr><td><code>use std::io::Result as IoResult;</code></td><td>Импортирует <code>Result</code> с именем <code>IoResult</code></td></tr>
+              <tr><td><code>use std::{cmp::Ordering, io};</code></td><td>Два пути с общей частью <code>std</code> в одной строке</td></tr>
+              <tr><td><code>use std::io::{self, Write};</code></td><td>И <code>std::io</code>, и <code>std::io::Write</code></td></tr>
+              <tr><td><code>pub use crate::hosting;</code></td><td>Импортирует и реэкспортирует для внешнего кода</td></tr>
+              <tr><td><code>use std::collections::*;</code></td><td>Импортирует всё публичное из модуля</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему для функций идиоматично импортировать родительский модуль, а для структур — полный путь?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Так принято в сообществе. При вызове <code>hosting::add_to_waitlist()</code> сразу видно, что функция не локальная. Для структур же пишут <code>use std::collections::HashMap;</code> и затем <code>HashMap::new()</code> — это конвенция, а не требование компилятора.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Чем <code>use</code> отличается от <code>pub use</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>use</code> создаёт псевдоним только для текущей области видимости, снаружи он не виден. <code>pub use</code> делает импортированное имя доступным и для внешнего кода — реэкспортирует его по новому пути.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что импортирует строка <code>use std::io::{self, Write};</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Два элемента: сам модуль <code>std::io</code> (под именем <code>io</code>) и трейт <code>std::io::Write</code> (под именем <code>Write</code>). Это сокращение для <code>use std::io;</code> плюс <code>use std::io::Write;</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="fajly" data-keywords="отдельные файлы модули в файлах mod.rs src/garden.rs src/front_of_house.rs alternates file paths inline модули объявление mod включать include дерево модулей один файл загрузка модуля компилятор">Модули в отдельных файлах</h2>
+
+        <p>До сих пор все модули жили в одном файле. Это нормально, пока их немного. Когда модуль разрастается, его выносят в отдельный файл — дерево модулей при этом не меняется.</p>
+
+        <p>Начнём с крейта <code>restaurant</code>, где <code>front_of_house</code> объявлен в <code>src/lib.rs</code>. Уберём тело модуля, оставив только объявление:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>mod front_of_house;
+
+pub use crate::front_of_house::hosting;
+
+pub fn eat_at_restaurant() {
+    hosting::add_to_waitlist();
+}</code></pre>
+
+        <p>Теперь создайте файл <code>src/front_of_house.rs</code> и перенесите туда содержимое модуля:</p>
+
+        <pre data-lang="rust" data-title="src/front_of_house.rs"><code>pub mod hosting {
+    pub fn add_to_waitlist() {}
+}</code></pre>
+
+        <p>Компилятор найдёт этот файл, потому что увидел <code>mod front_of_house;</code> в корне крейта. Обратите внимание: <code>mod</code> — не «включение файла» (include), как в некоторых языках. Файл подключается в дерево модулей один раз, в месте объявления. Все остальные файлы обращаются к его содержимому по путям, а не повторяют <code>mod</code>.</p>
+
+        <h3>Вложенный модуль в отдельном файле</h3>
+        <p>Теперь вынесем <code>hosting</code>. Он — потомок <code>front_of_house</code>, а не корня, поэтому файл кладут в каталог с именем родителя.</p>
+
+        <p><code>src/front_of_house.rs</code> оставляет только объявление:</p>
+
+        <pre data-lang="rust" data-title="src/front_of_house.rs"><code>pub mod hosting;</code></pre>
+
+        <p>А определения переезжают в <code>src/front_of_house/hosting.rs</code>:</p>
+
+        <pre data-lang="rust" data-title="src/front_of_house/hosting.rs"><code>pub fn add_to_waitlist() {}</code></pre>
+
+        <pre data-lang="text" data-title="структура файлов"><code>src
+├── front_of_house
+│   └── hosting.rs
+├── front_of_house.rs
+└── lib.rs</code></pre>
+
+        <p>Если бы <code>hosting.rs</code> лежал прямо в <code>src/</code>, компилятор искал бы в нём модуль <code>hosting</code>, объявленный в корне крейта, а не внутри <code>front_of_house</code>. Благодаря правилам поиска структура каталогов теперь почти зеркально повторяет дерево модулей.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Старый стиль с <code>mod.rs</code></p>
+          <p>Для модуля <code>front_of_house</code> компилятор ищет код в <code>src/front_of_house.rs</code> или в <code>src/front_of_house/mod.rs</code>. Для вложенного <code>hosting</code> — в <code>src/front_of_house/hosting.rs</code> или <code>src/front_of_house/hosting/mod.rs</code>. Стиль с <code>mod.rs</code> устарел, но всё ещё поддерживается. Оба стиля для одного и того же модуля использовать нельзя (будет ошибка), а смешивать их в разных модулях можно, хотя это может путать. Главный минус <code>mod.rs</code> — в большом проекте открывается куча одноимённых файлов <code>mod.rs</code>.</p>
+        </div>
+
+        <p>Итог тот же: <code>eat_at_restaurant</code> продолжает работать без изменений, хотя определения переехали в другие файлы. А <code>pub use</code> в <code>src/lib.rs</code> не меняется и на то, какие файлы компилируются, не влияет — за это отвечает <code>mod</code>.</p>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Итог главы</p>
+          <ul>
+            <li><strong>Пакет</strong> = <code>Cargo.toml</code> + один или несколько крейтов; библиотечный крейт — максимум один.</li>
+            <li><strong>Крейт</strong> = дерево модулей с корнем в <code>src/main.rs</code> или <code>src/lib.rs</code>.</li>
+            <li><strong>Модуль</strong> <code>mod имя { ... }</code> группирует код. Всё приватно, пока не добавлен <code>pub</code>.</li>
+            <li><strong>Путь</strong> бывает абсолютным (от <code>crate</code>) и относительным (от текущего модуля, <code>self</code>, <code>super</code>).</li>
+            <li><strong><code>use</code></strong> создаёт сокращение в своей области; <code>pub use</code> реэкспортирует; <code>as</code> переименовывает; <code>{}</code> и <code>*</code> экономят строки.</li>
+            <li><strong>Файлы:</strong> <code>mod garden;</code> → <code>src/garden.rs</code>; дочерние — в <code>src/garden/...</code>.</li>
+          </ul>
+        </div>
+
+        <details class="quiz">
+          <summary>Модуль <code>garden</code> объявлен в <code>src/lib.rs</code>, а модуль <code>vegetables</code> — в <code>src/garden.rs</code>. Где искать код <code>vegetables</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>В <code>src/garden/vegetables.rs</code> или <code>src/garden/vegetables/mod.rs</code>. Каталог назван по родительскому модулю, внутри которого объявлен дочерний.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Нужно ли писать <code>mod hosting;</code> в <code>src/lib.rs</code>, если <code>hosting</code> уже объявлен внутри <code>front_of_house.rs</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Нет. Модуль объявляется один раз — там, где он находится в дереве. <code>hosting</code> объявлен в <code>src/front_of_house.rs</code>, поэтому <code>mod hosting;</code> пишется там, а не в корне. <code>mod</code> — это не подключение файла, а объявление узла дерева модулей.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li>Крейт — единица компиляции: бинарный (с <code>main</code>) или библиотечный (без него). Пакет — это <code>Cargo.toml</code> и один или несколько крейтов.</li>
+            <li><code>src/main.rs</code> — корень бинарного крейта, <code>src/lib.rs</code> — библиотечного. Файлы в <code>src/bin/</code> дают дополнительные бинарные крейты.</li>
+            <li><code>mod</code> создаёт модуль; модули образуют дерево с корнем <code>crate</code>. Всё содержимое модуля приватно, пока не помечено <code>pub</code>.</li>
+            <li>Пути: абсолютный начинается с <code>crate</code> (или имени внешнего крейта), относительный — с имени в текущем модуле, <code>self</code> или <code>super</code>.</li>
+            <li><code>pub mod</code> открывает модуль, но не его содержимое. У публичной структуры поля всё равно приватные, если не помечены <code>pub</code>; у публичного перечисления все варианты открыты.</li>
+            <li><code>use</code> действует в пределах своей области и не отменяет приватность. <code>pub use</code> реэкспортирует имя, <code>as</code> переименовывает, вложенные <code>{}</code> и <code>*</code> сокращают импорт.</li>
+            <li><code>mod garden;</code> ищет <code>src/garden.rs</code> или <code>src/garden/mod.rs</code>; вложенные модули — в каталоге с именем родителя. <code>mod</code> объявляют один раз.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Теперь вы умеете организовывать код в проекте. В следующей главе — о <strong>коллекциях</strong> стандартной библиотеки: векторах <code>Vec&lt;T&gt;</code>, строках <code>String</code> и хеш-таблицах <code>HashMap&lt;K, V&gt;</code>, без которых не обходится почти ни одна программа.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch07-00-managing-growing-projects-with-packages-crates-and-modules.html" target="_blank" rel="noopener">The Rust Programming Language, глава 7</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

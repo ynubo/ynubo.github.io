@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 5. Структуры — Rust понятно</title>
+  <meta name="description" content="Структуры в Rust: определение и создание экземпляров, поля, сокращённая инициализация, синтаксис обновления, кортежные структуры, методы и ассоциированные функции.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="05-structs">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 5</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 5 <span class="dot"></span> 3-е издание <span class="dot"></span> ~20 мин</div>
+          <h1>Структуры</h1>
+          <p class="lead">Структура (struct) — способ создать собственный тип, собрав вместе связанные значения и дав каждому из них имя. На структурах держится почти весь код на Rust: от маленьких конфигураций до целых игровых миров.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 20 мин чтения</span>
+            <span class="chip">Уровень: новичок</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><code>struct</code> объявляет новый тип с именованными <strong>полями</strong>. Экземпляр создаётся перечислением <code>поле: значение</code> в фигурных скобках, доступ к полям — через точку: <code>user1.email</code>.</li>
+            <li>Изменяемым должен быть весь экземпляр целиком: <code>let mut user1</code>. Отдельные поля <code>mut</code> не помечают.</li>
+            <li>Сокращённая инициализация <code>username,</code> работает, когда имя переменной совпадает с именем поля. Синтаксис обновления <code>..user1</code> берёт недостающие поля из другого экземпляра и <strong>перемещает</strong> их.</li>
+            <li>Кортежные структуры <code>struct Point(i32, i32, i32)</code> дают кортежу имя и отдельный тип. Структуры без полей <code>struct AlwaysEqual;</code> нужны для трейтов.</li>
+            <li><code>#[derive(Debug)]</code> включает вывод структуры через <code>{:?}</code> и <code>{:#?}</code>; макрос <code>dbg!</code> печатает выражение вместе с файлом и строкой.</li>
+            <li>Методы объявляются в блоке <code>impl ИмяТипа</code> и первым параметром получают <code>&amp;self</code>, <code>&amp;mut self</code> или <code>self</code>. Ассоциированные функции без <code>self</code> вызываются через <code>Тип::функция()</code>, например <code>Rectangle::square(3)</code>.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="opredelenie-struktur" data-keywords="структуры struct определение структуры поля field экземпляр instance точка field init shorthand сокращённая инициализация struct update syntax обновление кортежная структура tuple struct unit-like структура без полей методы инициализация struct User String lifetimes E0106">Определение структур</h2>
+
+        <p>Структуры похожи на кортежи: и те и другие собирают вместе несколько связанных значений, возможно разных типов. Отличие в том, что у структуры каждое значение имеет <strong>имя</strong> — <strong>поле</strong> (field). Не нужно помнить, что «первое — ширина, второе — высота»: имена говорят сами за себя, и порядок полей не важен.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct User {
+    active: bool,
+    username: String,
+    email: String,
+    sign_in_count: u64,
+}</code></pre>
+
+        <p>После <code>struct</code> пишут имя нового типа, а в фигурных скобках — поля и их типы. Само объявление — лишь шаблон; чтобы им воспользоваться, создайте <strong>экземпляр</strong> (instance), указав конкретные значения для всех полей:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let user1 = User {
+        active: true,
+        username: String::from("someusername123"),
+        email: String::from("someone@example.com"),
+        sign_in_count: 1,
+    };
+}</code></pre>
+
+        <p>Поля можно перечислять в любом порядке, не обязательно как в объявлении. А чтобы прочитать значение поля, используют <strong>точечную запись</strong>: <code>user1.email</code>. Если экземпляр изменяемый, через ту же точку в поле можно записать новое значение:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut user1 = User {
+        active: true,
+        username: String::from("someusername123"),
+        email: String::from("someone@example.com"),
+        sign_in_count: 1,
+    };
+
+    user1.email = String::from("anotheremail@example.com");
+}</code></pre>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Изменяем весь экземпляр</p>
+          <p>Rust не позволяет объявить <code>mut</code> только для одного поля: изменяемым должен быть весь экземпляр <code>user1</code>. Зато новый экземпляр можно вернуть из функции последним выражением — без <code>return</code> и точки с запятой.</p>
+        </div>
+
+        <h3>Функция, создающая экземпляр</h3>
+        <p>Вот функция, которая собирает <code>User</code> по адресу почты и имени пользователя:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn build_user(email: String, username: String) -&gt; User {
+    User {
+        active: true,
+        username: username,
+        email: email,
+        sign_in_count: 1,
+    }
+}</code></pre>
+
+        <p>Параметры названы так же, как поля, и приходится повторять <code>username: username</code>. Если полей много, это быстро надоедает. Есть короткая запись — <strong>сокращённая инициализация полей</strong> (field init shorthand): если имя переменной совпадает с именем поля, значение можно не писать.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn build_user(email: String, username: String) -&gt; User {
+    User {
+        active: true,
+        username,   // то же самое, что username: username
+        email,      // то же самое, что email: email
+        sign_in_count: 1,
+    }
+}</code></pre>
+
+        <h3>Обновление экземпляра: <code>..user1</code></h3>
+        <p>Часто новый экземпляр почти совпадает со старым: меняется одно-два поля. Без специального синтаксиса пришлось бы перечислять остальные поля вручную:</p>
+
+        <pre data-lang="rust" data-title="фрагмент"><code>let user2 = User {
+    active: user1.active,
+    username: user1.username, // внимание: String перемещается!
+    email: String::from("another@example.com"),
+    sign_in_count: user1.sign_in_count,
+};</code></pre>
+
+        <p><strong>Синтаксис обновления структуры</strong> (struct update syntax) с <code>..</code> говорит: «остальные поля возьми у <code>user1</code>»:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let user1 = User {
+        email: String::from("someone@example.com"),
+        username: String::from("someusername123"),
+        active: true,
+        sign_in_count: 1,
+    };
+
+    let user2 = User {
+        email: String::from("another@example.com"),
+        ..user1 // остальные поля — из user1
+    };
+}</code></pre>
+
+        <p><code>..user1</code> обязательно идёт последним, а поля, которые вы задаёте явно, можно перечислять в любом порядке и в любом количестве.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> <code>..user1</code> перемещает данные</p>
+          <p>Как и обычное присваивание, синтаксис обновления перемещает значения, а не копирует их. В примере выше поле <code>username</code> типа <code>String</code> переехало из <code>user1</code> в <code>user2</code>, поэтому после создания <code>user2</code> переменной <code>user1</code> целиком пользоваться уже нельзя. Поля <code>active</code> и <code>sign_in_count</code> реализуют <code>Copy</code>, а <code>user1.email</code> не перемещалось — им можно пользоваться и дальше. Если бы мы задали в <code>user2</code> новые значения и для <code>email</code>, и для <code>username</code>, то <code>user1</code> осталась бы полностью рабочей.</p>
+        </div>
+
+        <h3>Кортежные структуры</h3>
+        <p>Бывают структуры без имён полей — <strong>кортежные структуры</strong> (tuple structs). У них есть имя типа, а поля задаются только типами и доступны по индексу:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Color(i32, i32, i32);
+struct Point(i32, i32, i32);
+
+fn main() {
+    let black = Color(0, 0, 0);
+    let origin = Point(0, 0, 0);
+}</code></pre>
+
+        <p><code>Color</code> и <code>Point</code> — <strong>разные типы</strong>, хотя оба состоят из трёх <code>i32</code>. Функция, которая ждёт <code>Color</code>, не примет <code>Point</code>. А внутри экземпляры ведут себя как кортежи: их можно деструктурировать (<code>let Point(x, y, z) = origin;</code>) и обращаться к полям по индексу (<code>origin.0</code>).</p>
+
+        <p>Когда выбирать кортежную структуру? Когда имя полю не нужно или оно очевидно из названия типа: координата, цвет RGB, пара «ключ-значение».</p>
+
+        <h3>Структуры без полей</h3>
+        <p>Можно объявить структуру вообще без полей — <strong>unit-like</strong>, похожую на единичный тип <code>()</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct AlwaysEqual;
+
+fn main() {
+    let subject = AlwaysEqual;
+}</code></pre>
+
+        <p>Ни скобок, ни фигурных скобок — только имя и точка с запятой. Такая структура пригодится, когда нужно реализовать трейт для типа, но хранить в нём данные не требуется (трейты — в главе 10).</p>
+
+        <h3>Владение данными структуры</h3>
+        <p>В <code>User</code> мы использовали <code>String</code>, а не <code>&amp;str</code>. Это осознанно: экземпляр владеет всеми своими данными, и они живут, пока жив экземпляр.</p>
+        <p>Хранить в структуре ссылки тоже возможно, но для этого нужно указать <strong>времена жизни</strong> (lifetimes, глава 10). Без них компилятор не пропустит такой код:</p>
+
+        <pre data-lang="rust" data-title="не скомпилируется"><code>struct User {
+    active: bool,
+    username: &amp;str,
+    email: &amp;str,
+    sign_in_count: u64,
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0106]: missing lifetime specifier
+ --&gt; src/main.rs:3:15
+  |
+3 |     username: &amp;str,
+  |               ^ expected named lifetime parameter
+  |
+help: consider introducing a named lifetime parameter
+  |
+1 ~ struct User&lt;'a&gt; {
+2 |     active: bool,
+3 ~     username: &amp;'a str,
+  |</code></pre>
+
+        <p>Пока просто запомните правило: если структура должна хранить текст, который ей не принадлежит, понадобятся времена жизни; если можно обойтись владением — берите <code>String</code>.</p>
+
+        <details class="quiz">
+          <summary>Почему <code>let user2 = User { email: ..., ..user1 };</code> может сделать <code>user1</code> недействительной?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Потому что <code>..user1</code> перемещает оставшиеся поля. Если среди них есть поле типа <code>String</code> (например, <code>username</code>), оно переезжает в <code>user2</code>, а <code>user1</code> целиком использовать уже нельзя. Поля с <code>Copy</code> и явно переопределённые поля при этом не перемещаются.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Можно ли передать <code>Point(0, 0, 0)</code> в функцию, которая принимает <code>Color</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Нет. <code>Color</code> и <code>Point</code> — разные типы, хотя оба содержат по три <code>i32</code>. Именно в этом смысл кортежных структур: тип-обёртка не даёт перепутать значения.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="primer-struktur" data-keywords="пример структуры прямоугольник rectangle area площадь кортеж tuple derive Debug Display E0277 {:?} {:#?} dbg! макрос отладка struct Rectangle заимствование &amp;Rectangle">Пример со структурами</h2>
+
+        <p>Чтобы почувствовать, когда структуры действительно нужны, напишем программу, которая считает площадь прямоугольника. Начнём с отдельных переменных и будем улучшать код шаг за шагом.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let width1 = 30;
+    let height1 = 50;
+
+    println!(
+        "The area of the rectangle is {} square pixels.",
+        area(width1, height1)
+    );
+}
+
+fn area(width: u32, height: u32) -&gt; u32 {
+    width * height
+}</code></pre>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+The area of the rectangle is 1500 square pixels.</code></pre>
+
+        <p>Код работает, но посмотрите на сигнатуру <code>area(width: u32, height: u32)</code>: из неё не видно, что <code>width</code> и <code>height</code> относятся к одному прямоугольнику. А если в функции будет не два, а пять параметров, перепутать их станет очень легко.</p>
+
+        <h3>Попытка с кортежем</h3>
+        <p>Можно сгруппировать ширину и высоту в кортеж:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let rect1 = (30, 50);
+
+    println!(
+        "The area of the rectangle is {} square pixels.",
+        area(rect1)
+    );
+}
+
+fn area(dimensions: (u32, u32)) -&gt; u32 {
+    dimensions.0 * dimensions.1
+}</code></pre>
+
+        <p>Стало чуть лучше: аргумент один. Но имена снова пропали: что такое <code>.0</code>, а что <code>.1</code>? Для площади порядок не важен, а вот для рисования прямоугольника на экране — очень. Приходится держать в голове соглашение, и любой, кто будет читать код, может его не знать.</p>
+
+        <h3>Структура добавляет смысл</h3>
+        <p>Перепишем программу со структурой <code>Rectangle</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Rectangle {
+    width: u32,
+    height: u32,
+}
+
+fn main() {
+    let rect1 = Rectangle {
+        width: 30,
+        height: 50,
+    };
+
+    println!(
+        "The area of the rectangle is {} square pixels.",
+        area(&amp;rect1)
+    );
+}
+
+fn area(rectangle: &amp;Rectangle) -&gt; u32 {
+    rectangle.width * rectangle.height
+}</code></pre>
+
+        <p>Здесь мы:</p>
+        <ul>
+          <li>объявили структуру <code>Rectangle</code> с полями <code>width</code> и <code>height</code> типа <code>u32</code>;</li>
+          <li>создали экземпляр <code>rect1</code> с конкретными значениями;</li>
+          <li>передали в <code>area</code> не владение, а <strong>ссылку</strong> <code>&amp;rect1</code> — функция только читает поля, а <code>main</code> продолжает владеть прямоугольником.</li>
+        </ul>
+
+        <p>Теперь сигнатура <code>fn area(rectangle: &amp;Rectangle) -&gt; u32</code> говорит ровно то, что делает: «считает площадь прямоугольника по его ширине и высоте». Имена полей сами документируют код. Заметьте: обращение к полям по ссылке не перемещает значения — поэтому структуры так часто передают по ссылке.</p>
+
+        <h3>Печать структуры: <code>Debug</code></h3>
+        <p>Хочется иногда напечатать экземпляр целиком — посмотреть все поля при отладке. Сначала попробуем привычное <code>println!("rect1 is {rect1}")</code> — и получим ошибку:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>error[E0277]: `Rectangle` doesn't implement `std::fmt::Display`
+help: the trait `std::fmt::Display` is not implemented for `Rectangle`</code></pre>
+
+        <p>Фигурные скобки <code>{}</code> требуют трейта <code>Display</code> — форматирования «для пользователя». Для структур Rust не угадывает, как их показывать: нужны ли запятые, показывать ли имена полей, фигурные скобки? Поэтому <code>Display</code> для своих структур не реализован автоматически.</p>
+        <p>Зато есть трейт <code>Debug</code> — вывод «для разработчика». Добавив <code>:?</code> внутри скобок, вы просите отформатировать значение в отладочном виде. Но чтобы это заработало, нужно явно разрешить отладку атрибутом <code>#[derive(Debug)]</code> перед объявлением структуры:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>#[derive(Debug)]
+struct Rectangle {
+    width: u32,
+    height: u32,
+}
+
+fn main() {
+    let rect1 = Rectangle {
+        width: 30,
+        height: 50,
+    };
+
+    println!("rect1 is {rect1:?}");
+}</code></pre>
+
+        <p>Теперь программа компилируется и печатает:</p>
+
+        <pre data-lang="console" data-title="вывод"><code>rect1 is Rectangle { width: 30, height: 50 }</code></pre>
+
+        <p>Для больших структур удобнее <code>{:#?}</code> — «красивый» отладочный вывод с переносами и отступами:</p>
+        <pre data-lang="console" data-title="вывод"><code>rect1 is Rectangle {
+    width: 30,
+    height: 50,
+}</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Запись</th><th>Трейт</th><th>Для кого</th><th>Нужно для своей структуры</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>{}</code></td><td><code>Display</code></td><td>Для пользователя</td><td>Реализовать вручную</td></tr>
+              <tr><td><code>{:?}</code></td><td><code>Debug</code></td><td>Для разработчика, компактно</td><td><code>#[derive(Debug)]</code></td></tr>
+              <tr><td><code>{:#?}</code></td><td><code>Debug</code></td><td>Для разработчика, с отступами</td><td><code>#[derive(Debug)]</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Макрос <code>dbg!</code></h3>
+        <p>Есть ещё один удобный инструмент отладки — макрос <code>dbg!</code>. Он печатает значение выражения вместе с именем файла и номером строки, а затем <strong>возвращает</strong> значение обратно, так что выражение можно использовать прямо внутри кода:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>#[derive(Debug)]
+struct Rectangle {
+    width: u32,
+    height: u32,
+}
+
+fn main() {
+    let scale = 2;
+    let rect1 = Rectangle {
+        width: dbg!(30 * scale), // напечатает выражение и оставит в поле 60
+        height: 50,
+    };
+
+    dbg!(&amp;rect1); // печатает весь прямоугольник
+}</code></pre>
+        <pre data-lang="console" data-title="вывод"><code>[src/main.rs:10:16] 30 * scale = 60
+[src/main.rs:14:5] &amp;rect1 = Rectangle {
+    width: 60,
+    height: 50,
+}</code></pre>
+
+        <p>Обратите внимание: <code>dbg!</code> забирает выражение по значению, как и <code>println!</code>… точнее, <code>println!</code> берёт ссылку, а <code>dbg!</code> — владение и возвращает его обратно. Для <code>rect1</code> мы передали <code>&amp;rect1</code>, чтобы не забирать структуру. И ещё деталь: <code>dbg!</code> пишет в поток ошибок (stderr), а <code>println!</code> — в стандартный вывод (stdout).</p>
+
+        <p>Атрибут <code>derive</code> умеет не только <code>Debug</code>: с его помощью подключают и другие полезные трейты (<code>Clone</code>, <code>Copy</code>, <code>PartialEq</code> и другие, полный список — в приложении 22.3).</p>
+
+        <details class="quiz">
+          <summary>Почему <code>fn area(rect: Rectangle)</code> хуже, чем <code>fn area(rect: &amp;Rectangle)</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>При передаче по значению <code>main</code> теряет владение <code>rect1</code> и больше не может его использовать. Ссылка <code>&amp;Rectangle</code> даёт функции доступ только для чтения и сохраняет владельца прежним.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что нужно добавить, чтобы <code>println!("{rect:?}")</code> заработал для своей структуры?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Атрибут <code>#[derive(Debug)]</code> перед объявлением структуры. Он автоматически реализует трейт <code>Debug</code>, и <code>{:?}</code> / <code>{:#?}</code> начинают работать.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="metody" data-keywords="методы impl &amp;self &amp;mut self self ассоциированные функции associated functions Self Rectangle::square автоматическая ссылка dereference -> оператор геттер getter can_hold несколько impl блоков методы структуры">Методы</h2>
+
+        <p>Методы — это функции, привязанные к типу. Они объявляются внутри блока <code>impl</code> (implementation) и первым параметром получают <code>self</code> — тот экземпляр, на котором метод вызван. Превратим функцию <code>area</code> в метод <code>area</code> у <code>Rectangle</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>#[derive(Debug)]
+struct Rectangle {
+    width: u32,
+    height: u32,
+}
+
+impl Rectangle {
+    fn area(&amp;self) -&gt; u32 {
+        self.width * self.height
+    }
+}
+
+fn main() {
+    let rect1 = Rectangle {
+        width: 30,
+        height: 50,
+    };
+
+    println!(
+        "The area of the rectangle is {} square pixels.",
+        rect1.area()
+    );
+}</code></pre>
+
+        <p>Что изменилось:</p>
+        <ul>
+          <li>появился блок <code>impl Rectangle { ... }</code> — всё внутри него принадлежит типу <code>Rectangle</code>;</li>
+          <li>параметр <code>rectangle: &amp;Rectangle</code> превратился в <code>&amp;self</code>;</li>
+          <li>вызов <code>area(&amp;rect1)</code> стал <code>rect1.area()</code> — <strong>синтаксис методов</strong>: точка, имя метода, скобки с аргументами.</li>
+        </ul>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: <code>&amp;self</code> и <code>Self</code></p>
+          <p><code>&amp;self</code> — сокращение для <code>self: &amp;Self</code>. Внутри блока <code>impl Rectangle</code> слово <code>Self</code> означает тип <code>Rectangle</code>. Первый параметр метода обязан называться <code>self</code>; перед ним ставят <code>&amp;</code>, <code>&amp;mut</code> или ничего — точно так же, как для любого параметра-ссылки.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Первый параметр</th><th>Что делает метод</th><th>Когда выбирать</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>&amp;self</code></td><td>Читает поля, не меняет и не забирает экземпляр</td><td>По умолчанию для методов чтения</td></tr>
+              <tr><td><code>&amp;mut self</code></td><td>Может менять поля экземпляра</td><td>Когда метод изменяет состояние</td></tr>
+              <tr><td><code>self</code></td><td>Забирает экземпляр во владение</td><td>Редко: когда метод превращает значение во что-то другое и старый экземпляр больше не нужен</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Зачем методы, если есть функции? Во-первых, удобная запись <code>rect1.area()</code> вместо <code>area(&amp;rect1)</code>. Во-вторых, порядок: все возможности типа собраны в одном месте, а не разбросаны по коду и документации.</p>
+
+        <h3>Метод с тем же именем, что и поле</h3>
+        <p>Метод может называться как одно из полей. Например, метод <code>width</code>, который проверяет, что ширина не нулевая:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>impl Rectangle {
+    fn width(&amp;self) -&gt; bool {
+        self.width &gt; 0
+    }
+}
+
+fn main() {
+    let rect1 = Rectangle {
+        width: 30,
+        height: 50,
+    };
+
+    if rect1.width() {
+        println!("The rectangle has a nonzero width; it is {}", rect1.width);
+    }
+}</code></pre>
+
+        <p>Скобки снимают неоднозначность: <code>rect1.width()</code> — вызов метода, <code>rect1.width</code> — чтение поля. Обычно такие методы-<strong>геттеры</strong> (getters) просто возвращают поле. В Rust они не генерируются автоматически (в отличие от некоторых других языков), зато есть смысл писать их вручную: поле можно сделать приватным, а метод — публичным, открыв только чтение (подробнее о приватности — в главе 7).</p>
+
+        <h3>Где оператор <code>-&gt;</code>?</h3>
+        <p>В C и C++ для вызова метода через указатель пишут <code>object-&gt;method()</code>, а через сам объект — <code>object.method()</code>. В Rust оператора <code>-&gt;</code> для методов нет: работает <strong>автоматическое заимствование и разыменование</strong>.</p>
+        <p>Когда вы пишете <code>object.method()</code>, Rust сам подставляет <code>&amp;</code>, <code>&amp;mut</code> или <code>*</code> в зависимости от сигнатуры метода. Поэтому эти две строки эквивалентны:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>p1.distance(&amp;p2);
+(&amp;p1).distance(&amp;p2);</code></pre>
+
+        <p>Rust знает тип получателя (<code>self</code>) и по имени метода определяет, читает он (<code>&amp;self</code>), меняет (<code>&amp;mut self</code>) или забирает (<code>self</code>) экземпляр. Именно поэтому владение в методах почти незаметно и не мешает писать код.</p>
+
+        <h3>Методы с несколькими параметрами</h3>
+        <p>Добавим метод <code>can_hold</code>: помещается ли один прямоугольник внутрь другого.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>#[derive(Debug)]
+struct Rectangle {
+    width: u32,
+    height: u32,
+}
+
+impl Rectangle {
+    fn area(&amp;self) -&gt; u32 {
+        self.width * self.height
+    }
+
+    fn can_hold(&amp;self, other: &amp;Rectangle) -&gt; bool {
+        self.width &gt; other.width &amp;&amp; self.height &gt; other.height
+    }
+}
+
+fn main() {
+    let rect1 = Rectangle { width: 30, height: 50 };
+    let rect2 = Rectangle { width: 10, height: 40 };
+    let rect3 = Rectangle { width: 60, height: 45 };
+
+    println!("Can rect1 hold rect2? {}", rect1.can_hold(&amp;rect2));
+    println!("Can rect1 hold rect3? {}", rect1.can_hold(&amp;rect3));
+}</code></pre>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Can rect1 hold rect2? true
+Can rect1 hold rect3? false</code></pre>
+
+        <p>Параметры после <code>self</code> — обычные параметры функции. <code>other</code> мы берём по неизменяемой ссылке: метод только читает второй прямоугольник, а <code>main</code> продолжает им владеть.</p>
+
+        <h3>Ассоциированные функции</h3>
+        <p>Все функции внутри <code>impl</code> называются <strong>ассоциированными функциями</strong> (associated functions) — они связаны с типом. Если у функции нет параметра <code>self</code>, это не метод: ей не нужен экземпляр. Пример вы уже видели — <code>String::from</code>.</p>
+        <p>Такие функции часто используют как конструкторы. Например, функция <code>square</code> создаёт квадрат — прямоугольник с равными сторонами:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>impl Rectangle {
+    fn square(size: u32) -&gt; Self {
+        Self {
+            width: size,
+            height: size,
+        }
+    }
+}
+
+fn main() {
+    let sq = Rectangle::square(3);
+}</code></pre>
+
+        <p>Обращение к ассоциированной функции — через <code>::</code> с именем типа: <code>Rectangle::square(3)</code>. <code>Self</code> в возвращаемом типе и теле функции означает <code>Rectangle</code>. Имя <code>new</code> для конструкторов — лишь соглашение, а не особенность языка: подойдёт любое понятное имя.</p>
+
+        <h3>Несколько блоков <code>impl</code></h3>
+        <p>У одного типа может быть сколько угодно блоков <code>impl</code>:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>impl Rectangle {
+    fn area(&amp;self) -&gt; u32 {
+        self.width * self.height
+    }
+}
+
+impl Rectangle {
+    fn can_hold(&amp;self, other: &amp;Rectangle) -&gt; bool {
+        self.width &gt; other.width &amp;&amp; self.height &gt; other.height
+    }
+}</code></pre>
+
+        <p>Здесь в этом нет необходимости, но синтаксис допустим и иногда полезен — например, с обобщёнными типами и трейтами в главе 10.</p>
+
+        <details class="quiz">
+          <summary>Как вызвать метод <code>area</code> у <code>Rectangle</code> и чем этот вызов отличается от функции <code>area(&amp;rect1)</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Метод вызывается так: <code>rect1.area()</code>. Он объявлен внутри <code>impl Rectangle</code> и первым параметром принимает <code>&amp;self</code>, поэтому Rust сам передаёт ссылку на <code>rect1</code> — писать <code>&amp;</code> в вызове не нужно.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Чем ассоциированная функция отличается от метода?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>У ассоциированной функции нет параметра <code>self</code>, поэтому её вызывают через имя типа: <code>Rectangle::square(3)</code>. Методу нужен экземпляр, и его вызывают через точку: <code>rect1.area()</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что выбрать первым параметром метода, который добавляет 1 к полю <code>count</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>&amp;mut self</code>: метод изменяет экземпляр, значит, нужна изменяемая ссылка. И сам экземпляр при вызове должен быть объявлен как <code>mut</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li><code>struct Имя { поле: Тип, ... }</code> объявляет тип; экземпляр создаётся с конкретными значениями всех полей. Поля перечисляются в любом порядке, доступ — через <code>экземпляр.поле</code>.</li>
+            <li>Изменяемость задаётся для всего экземпляра: <code>let mut rect1 = ...</code>.</li>
+            <li>Сокращённая инициализация: <code>User { username, email, .. }</code>. Синтаксис обновления: <code>User { email: ..., ..user1 }</code> — последний «перемещает» оставшиеся поля из <code>user1</code>.</li>
+            <li>Кортежные структуры дают кортежу имя и отдельный тип; структуры без полей (<code>struct AlwaysEqual;</code>) пригодятся для трейтов.</li>
+            <li>Хранение ссылок в структуре требует времён жизни. Пока проще использовать владеющие типы вроде <code>String</code>.</li>
+            <li><code>#[derive(Debug)]</code> + <code>{:?}</code> / <code>{:#?}</code> — отладочная печать структуры; <code>dbg!</code> печатает выражение с файлом и строкой и возвращает значение.</li>
+            <li>Методы живут в <code>impl Тип</code>, первым параметром получают <code>&amp;self</code> (читать), <code>&amp;mut self</code> (менять) или <code>self</code> (забрать). Ассоциированные функции без <code>self</code> вызываются через <code>Тип::функция()</code>. Оператора <code>-&gt;</code> для методов нет — Rust сам добавляет <code>&amp;</code>, <code>&amp;mut</code> или <code>*</code>.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Структуры позволяют описать один вариант данных. А что, если значения бывают <em>разных</em> видов — и у каждого вида свои данные? Об этом следующая глава — <strong>перечисления</strong> и сопоставление с образцом.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch05-00-structs.html" target="_blank" rel="noopener">The Rust Programming Language, глава 5</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

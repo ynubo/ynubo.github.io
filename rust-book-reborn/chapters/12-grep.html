@@ -1,0 +1,1105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 12. Проект: консольная утилита — Rust понятно</title>
+  <meta name="description" content="Проект minigrep: аргументы командной строки, чтение файла, рефакторинг и обработка ошибок, разработка через тестирование, переменные окружения и вывод ошибок в stderr.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="12-grep">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 12</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 12 <span class="dot"></span> 3-е издание <span class="dot"></span> ~58 мин</div>
+          <h1>Проект: консольная утилита</h1>
+          <p class="lead">Пора собрать всё выученное в настоящую программу. Мы напишем <strong>minigrep</strong> — собственную версию классической утилиты <code>grep</code> (globally search a regular expression and print): она берёт строку запроса и путь к файлу, читает файл и печатает строки, где запрос встречается. По дороге разберём аргументы командной строки (command line arguments), чтение файлов, аккуратную обработку ошибок (error handling), разработку через тестирование (test-driven development, TDD), переменные окружения (environment variables) и вывод ошибок в стандартный поток ошибок (standard error, stderr).</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 58 мин чтения</span>
+            <span class="chip">Уровень: новичок</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><strong>minigrep</strong> — небольшой аналог <code>grep</code>: <code>cargo run -- запрос файл</code>. Два дефиса <code>--</code> отделяют аргументы cargo от аргументов нашей программы.</li>
+            <li><code>std::env::args()</code> возвращает итератор аргументов; <code>collect::&lt;Vec&lt;String&gt;&gt;()</code> собирает их в вектор. <code>args[0]</code> — имя самой программы, поэтому полезные аргументы начинаются с индекса 1.</li>
+            <li><code>env::args()</code> паникует на аргументах с некорректным Unicode; если такое возможно, берут <code>env::args_os()</code> и работают с <code>OsString</code>.</li>
+            <li>Аргументы лучше разбирать в структуру <code>Config</code>. Функция <code>Config::build(args: &amp;[String]) -&gt; Result&lt;Config, &amp;'static str&gt;</code> возвращает ошибку при нехватке аргументов, а <code>unwrap_or_else</code> печатает сообщение и вызывает <code>process::exit(1)</code>.</li>
+            <li><code>fs::read_to_string(&amp;config.file_path)?</code> читает файл и возвращает <code>Result&lt;String, io::Error&gt;</code>; оператор <code>?</code> пробрасывает ошибку из <code>run</code>, чья сигнатура — <code>Result&lt;(), Box&lt;dyn Error&gt;&gt;</code>. Успех обозначают <code>Ok(())</code>.</li>
+            <li>Логика живёт в <code>src/lib.rs</code> (<code>Config</code>, <code>build</code>, <code>run</code>, <code>search</code>), а <code>src/main.rs</code> остаётся тонким: разобрать аргументы, вызвать <code>run</code>, обработать ошибку и выйти с кодом 1.</li>
+            <li><strong>TDD</strong>: сначала падающий тест, затем ровно столько кода, чтобы он прошёл, затем рефакторинг. <code>search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt;</code> возвращает срезы строк из <code>contents</code>, поэтому время жизни связано именно с <code>contents</code>.</li>
+            <li>Регистрозависимость переключают переменной окружения: <code>env::var("IGNORE_CASE").is_ok()</code> даёт <code>bool</code> в поле <code>ignore_case</code>. При <code>true</code> вызывается <code>search_case_insensitive</code> с <code>to_lowercase()</code>.</li>
+            <li>Успешный вывод идёт в <code>stdout</code> через <code>println!</code>, ошибки — в <code>stderr</code> через <code>eprintln!</code>. Тогда <code>cargo run ... &gt; output.txt</code> перенаправит в файл только результаты, а ошибки останутся на экране.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="argumenty" data-keywords="аргументы командной строки command line arguments minigrep args env::args collect Vec String args_os OsString Unicode skip next Config Config::new Config::build parse_args unwrap_or_else process::exit Result 'static not enough arguments cargo run --">Аргументы командной строки</h2>
+
+        <p>Наша цель — программа, которую можно запустить так:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run -- searchstring example-filename.txt</code></pre>
+
+        <p>Первый аргумент — строка, которую ищем, второй — путь к файлу, где ищем. Два дефиса <code>--</code> говорят cargo: «всё, что дальше, предназначено не тебе, а нашей программе». Пока <code>cargo</code> создаёт пустой шаблон:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo new minigrep
+     Created binary (application) `minigrep` project
+$ cd minigrep</code></pre>
+
+        <p>Можно было бы взять готовый крейт для разбора аргументов, но мы сделаем всё сами — так лучше поймём, как это работает.</p>
+
+        <h3>Чтение аргументов: <code>std::env::args</code></h3>
+        <p>Модуль <code>std::env</code> из стандартной библиотеки умеет работать с окружением процесса. Его функция <code>args()</code> возвращает <strong>итератор</strong> (iterator) аргументов командной строки. Подробно итераторы будут в главе 13; пока достаточно двух фактов: итератор выдаёт значения по одному, а метод <code>collect()</code> собирает их в коллекцию — например, в вектор.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::env;
+
+fn main() {
+    let args: Vec&lt;String&gt; = env::args().collect();
+    dbg!(args);
+}</code></pre>
+
+        <p>Мы подключаем модуль <code>std::env</code>, а не саму функцию <code>env::args</code>: так в области видимости остаются и другие функции модуля, а вызов <code>args()</code> не спутаешь с локальной функцией. Аннотация <code>Vec&lt;String&gt;</code> нужна потому, что <code>collect()</code> умеет создавать разные коллекции и без подсказки не знает, какую мы хотим.</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling minigrep v0.1.0 (file:///projects/minigrep)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running `target/debug/minigrep`
+[src/main.rs:5:5] args = [
+    "target/debug/minigrep",
+]
+
+$ cargo run -- needle haystack
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.57s
+     Running `target/debug/minigrep needle haystack`
+[src/main.rs:5:5] args = [
+    "target/debug/minigrep",
+    "needle",
+    "haystack",
+]</code></pre>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: аргументы командной строки</p>
+          <p><strong>Аргументы командной строки</strong> (command line arguments) — значения, которые пользователь передаёт программе при запуске через пробел после её имени. В Rust они доступны через <code>std::env::args()</code> (итератор <code>String</code>) или <code>std::env::args_os()</code> (итератор <code>OsString</code>).</p>
+        </div>
+
+        <h3><code>args()</code> против <code>args_os()</code></h3>
+        <p>У <code>env::args()</code> есть неприятное свойство: если хотя бы один аргумент содержит некорректный Unicode, функция <strong>паникует</strong>. Для большинства учебных программ это приемлемо, но если инструмент должен переваривать любые имена файлов, берут <code>env::args_os()</code>. Она возвращает итератор значений <code>OsString</code> — платформенно-зависимых строк, которые не обязаны быть корректным UTF-8.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Критерий</th><th><code>env::args()</code></th><th><code>env::args_os()</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Тип элементов</td><td><code>String</code> (валидный UTF-8)</td><td><code>OsString</code> (любые байты ОС)</td></tr>
+              <tr><td>Некорректный Unicode</td><td>Паника</td><td>Нормально обрабатывается</td></tr>
+              <tr><td>Удобство</td><td>Максимальное: привычные строки</td><td>Нужно преобразовывать вручную</td></tr>
+              <tr><td>Когда выбирать</td><td>Учебные и простые утилиты</td><td>Реальные инструменты, работающие с любыми путями</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Первый элемент — имя программы</h3>
+        <p>Обратите внимание: первым в векторе идёт <code>"target/debug/minigrep"</code> — имя бинарника, которым нас запустили. Так исторически сложилось ещё в C: программа может узнать, под каким именем её вызвали, и, например, менять поведение в зависимости от алиаса. Нам для minigrep это имя не нужно.</p>
+
+        <div class="callout pitfall">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🕳️</span> Ловушка: <code>args[0]</code></p>
+          <p>Первый аргумент пользователя лежит в <code>args[1]</code>, а не в <code>args[0]</code>. В <code>args[0]</code> всегда имя исполняемого файла. Если обращаться к <code>args[1]</code> и <code>args[2]</code> без проверки длины, программа запаникует при запуске без аргументов.</p>
+        </div>
+
+        <h3>Сохраняем аргументы в переменные</h3>
+        <p>Запишем запрос и путь к файлу в отдельные переменные и временно напечатаем их, чтобы убедиться, что всё работает:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::env;
+
+fn main() {
+    let args: Vec&lt;String&gt; = env::args().collect();
+
+    let query = &amp;args[1];
+    let file_path = &amp;args[2];
+
+    println!("Searching for {query}");
+    println!("In file {file_path}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run -- test sample.txt
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.0s
+     Running `target/debug/minigrep test sample.txt`
+Searching for test
+In file sample.txt</code></pre>
+
+        <p>Работает. Но что будет, если запустить программу без аргументов?</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+     Running `target/debug/minigrep`
+
+thread 'main' panicked at src/main.rs:5:23:
+index out of bounds: the len is 1 but the index is 1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</code></pre>
+
+        <p>Это сообщение написано для программиста, а не для пользователя. Позже мы это исправим, а пока добавим чтение файла.</p>
+
+        <h3>Группируем настройки в структуру <code>Config</code></h3>
+        <p>Прежде чем двигаться дальше, наведём порядок в разборе аргументов. Два значения — запрос и путь — логически связаны: это конфигурация запуска. Заведём для них структуру <code>Config</code>, а разбор вынесем в связанную функцию <code>parse_config</code>, которая возвращает готовую структуру. Владение строками решается через <code>clone()</code>: <code>args</code> остаётся владельцем вектора, а <code>Config</code> получает собственные копии <code>String</code>.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::env;
+use std::fs;
+
+fn main() {
+    let args: Vec&lt;String&gt; = env::args().collect();
+
+    let config = parse_config(&amp;args);
+
+    println!("Searching for {}", config.query);
+    println!("In file {}", config.file_path);
+
+    let contents = fs::read_to_string(config.file_path)
+        .expect("Should have been able to read the file");
+
+    println!("With text:\n{contents}");
+}
+
+struct Config {
+    query: String,
+    file_path: String,
+}
+
+fn parse_config(args: &amp;[String]) -&gt; Config {
+    let query = args[1].clone();
+    let file_path = args[2].clone();
+
+    Config { query, file_path }
+}</code></pre>
+
+        <p>Теперь <code>Config::new</code> напрашивается сам собой: если функция создаёт экземпляр структуры, в идиоматичном Rust её делают связанной функцией <code>new</code> внутри <code>impl Config</code> — так же, как <code>String::new()</code>. Заодно добавим проверку количества аргументов, чтобы вместо «index out of bounds» пользователь увидел понятное сообщение.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>impl Config {
+    fn new(args: &amp;[String]) -&gt; Config {
+        if args.len() &lt; 3 {
+            panic!("not enough arguments");
+        }
+
+        let query = args[1].clone();
+        let file_path = args[2].clone();
+
+        Config { query, file_path }
+    }
+}</code></pre>
+
+        <p>В <code>main</code> вызов станет таким: <code>let config = Config::new(&amp;args);</code>. Запустим без аргументов:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+thread 'main' panicked at src/main.rs:26:13:
+not enough arguments
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</code></pre>
+
+        <p>Сообщение уже понятнее, но <code>panic!</code> — инструмент для ошибок <em>программиста</em>, а не для ошибок <em>использования</em>. К тому же пользователю совершенно не нужны строки про <code>thread 'main'</code> и <code>RUST_BACKTRACE</code>. Правильнее вернуть <code>Result</code> и дать <code>main</code> красиво обработать ошибку.</p>
+
+        <h3><code>Config::build</code>: возвращаем <code>Result</code></h3>
+        <p>Переименуем <code>new</code> в <code>build</code>: программисты ожидают, что <code>new</code> не падает. А возвращать будем <code>Result&lt;Config, &amp;'static str&gt;</code> — при успехе <code>Ok(Config)</code>, при нехватке аргументов <code>Err</code> со строковым литералом, который живёт всё время работы программы (<code>'static</code>).</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Config {
+    query: String,
+    file_path: String,
+}
+
+impl Config {
+    fn build(args: &amp;[String]) -&gt; Result&lt;Config, &amp;'static str&gt; {
+        if args.len() &lt; 3 {
+            return Err("not enough arguments");
+        }
+
+        let query = args[1].clone();
+        let file_path = args[2].clone();
+
+        Ok(Config { query, file_path })
+    }
+}</code></pre>
+
+        <p>Теперь <code>main</code> сам решает, что делать с ошибкой. Метод <code>unwrap_or_else</code> на <code>Result</code> возвращает значение из <code>Ok</code>, а для <code>Err</code> вызывает переданное замыкание (closure). Внутри замыкания печатаем ошибку и завершаем процесс с ненулевым кодом возврата:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::env;
+use std::fs;
+use std::process;
+
+fn main() {
+    let args: Vec&lt;String&gt; = env::args().collect();
+
+    let config = Config::build(&amp;args).unwrap_or_else(|err| {
+        println!("Problem parsing arguments: {err}");
+        process::exit(1);
+    });
+
+    println!("Searching for {}", config.query);
+    println!("In file {}", config.file_path);
+
+    let contents = fs::read_to_string(config.file_path)
+        .expect("Should have been able to read the file");
+
+    println!("With text:\n{contents}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.48s
+     Running `target/debug/minigrep`
+Problem parsing arguments: not enough arguments</code></pre>
+
+        <p><code>process::exit(1)</code> немедленно завершает программу и возвращает ОС код 1. Единица — общепринятый признак ошибки: вызывающий скрипт или оболочка по ненулевому коду поймут, что что-то пошло не так. Замыкания подробно разберём в главе 13, а пока запомните шаблон <code>unwrap_or_else(|err| { ... })</code> для «ожидаемой» ошибки, которую нужно обработать по-своему.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Заметка: почему <code>build</code>, а не <code>new</code></p>
+          <p>В третьем издании книги функция сначала называется <code>Config::new</code> (листинг 12-7), но вскоре её переименовывают в <code>Config::build</code> (листинг 12-9). Причина: соглашение сообщества — <code>new</code> не должен завершаться ошибкой. Если создание может не удаться, уместно имя вроде <code>build</code> и возврат <code>Result</code>.</p>
+        </div>
+
+        <h3>Идиома <code>skip(1)</code> и <code>next()</code></h3>
+        <p>Собирать все аргументы в <code>Vec</code> ради двух строк — не единственный путь. Вместо этого можно пропустить имя программы методом <code>skip(1)</code> и вытаскивать аргументы по одному через <code>next()</code>, который возвращает <code>Option&lt;String&gt;</code>:</p>
+
+        <pre data-lang="rust" data-title="альтернативный разбор аргументов"><code>use std::env;
+
+fn main() {
+    let mut args = env::args().skip(1); // пропускаем имя программы
+
+    let query = args.next().unwrap_or_else(|| {
+        eprintln!("не указан запрос");
+        std::process::exit(1);
+    });
+    let file_path = args.next().unwrap_or_else(|| {
+        eprintln!("не указан путь к файлу");
+        std::process::exit(1);
+    });
+
+    println!("Searching for {query}");
+    println!("In file {file_path}");
+}</code></pre>
+
+        <p>Здесь не нужно помнить про <code>args[0]</code> и проверять длину среза: отсутствие аргумента естественно превращается в <code>None</code>. В нашем проекте мы, как и оригинал книги, для наглядности пользуемся <code>collect()</code> и индексами, а в главе 13 передадим <code>env::args()</code> в <code>Config::build</code> напрямую — без промежуточного вектора.</p>
+
+        <details class="quiz">
+          <summary>Почему в <code>let args: Vec&lt;String&gt; = env::args().collect();</code> нужна аннотация типа <code>Vec&lt;String&gt;</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>collect()</code> может собрать итератор в разные коллекции (<code>Vec</code>, <code>HashSet</code>, <code>String</code> и т.д.), поэтому компилятор не может вывести тип сам. Аннотация выбирает конкретную коллекцию.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>Config::new</code> переименовали в <code>Config::build</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Потому что функция может завершиться ошибкой (при нехватке аргументов) и возвращает <code>Result</code>. По соглашению Rust <code>new</code> не падает и не возвращает <code>Result</code> в таком смысле; имя <code>build</code> сигнализирует, что создание может не удаться, и подталкивает вызывающего обработать ошибку.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="chtenie-fajla" data-keywords="чтение файла read file fs::read_to_string std::fs file_path Result io::Error Result<String, io::Error> ошибка файла not found ? оператор вопроса Box dyn Error Box<dyn Error> Ok(()) poem.txt expect">Чтение файла</h2>
+
+        <p>Следующий шаг — прочитать файл, путь к которому лежит в <code>file_path</code>. Для проверки возьмём короткое стихотворение Эмили Дикинсон «I'm Nobody! Who are you?» и сохраним его в <code>poem.txt</code> в корне проекта:</p>
+
+        <pre data-lang="text" data-title="poem.txt"><code>I'm nobody! Who are you?
+Are you nobody, too?
+Then there's a pair of us - don't tell!
+They'd banish us, you know.
+
+How dreary to be somebody!
+How public, like a frog
+To tell your name the livelong day
+To an admiring bog!</code></pre>
+
+        <h3>Читаем файл через <code>fs::read_to_string</code></h3>
+        <p>Модуль <code>std::fs</code> отвечает за файловую систему. Функция <code>read_to_string</code> принимает путь, открывает файл, читает всё его содержимое и возвращает <code>Result&lt;String, io::Error&gt;</code>. Пока обработаем ошибку через <code>expect</code> и напечатаем содержимое:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::env;
+use std::fs;
+
+fn main() {
+    let args: Vec&lt;String&gt; = env::args().collect();
+
+    let query = &amp;args[1];
+    let file_path = &amp;args[2];
+
+    println!("Searching for {query}");
+    println!("In file {file_path}");
+
+    let contents = fs::read_to_string(file_path)
+        .expect("Should have been able to read the file");
+
+    println!("With text:\n{contents}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run -- the poem.txt
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.0s
+     Running `target/debug/minigrep the poem.txt`
+Searching for the
+In file poem.txt
+With text:
+I'm nobody! Who are you?
+Are you nobody, too?
+Then there's a pair of us - don't tell!
+They'd banish us, you know.
+
+How dreary to be somebody!
+How public, like a frog
+To tell your name the livelong day
+To an admiring bog!</code></pre>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Заметка: <code>std::io::Result&lt;String&gt;</code></p>
+          <p>В документации тип возврата <code>read_to_string</code> часто записан как <code>std::io::Result&lt;String&gt;</code>. Это псевдоним: <code>io::Result&lt;T&gt;</code> означает <code>Result&lt;T, std::io::Error&gt;</code>. То есть при успехе мы получаем <code>String</code>, при ошибке — значение <code>std::io::Error</code> с причиной: файла нет, нет прав на чтение, путь указывает на каталог и т.п.</p>
+        </div>
+
+        <h3>Что будет, если файла нет</h3>
+        <p>С <code>expect</code> любая проблема с файлом приводит к панике. Сообщение об ошибке <code>io::Error</code> при этом приклеивается к нашему тексту:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run -- the missing.txt
+thread 'main' panicked at src/main.rs:12:10:
+Should have been able to read the file: Os { code: 2, kind: NotFound, message: "No such file or directory" }
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</code></pre>
+
+        <p>Пользователь увидит внутренности <code>Os { code: 2, ... }</code> и трассировку, а нам хотелось бы просто сообщить: «Application error: No such file or directory (os error 2)». Для этого <code>run</code> должен возвращать ошибку, а не паниковать.</p>
+
+        <h3>Оператор <code>?</code> и <code>Box&lt;dyn Error&gt;</code></h3>
+        <p>Вынесем чтение файла и печать в функцию <code>run</code>, которая возвращает <code>Result&lt;(), Box&lt;dyn Error&gt;&gt;</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::error::Error;
+use std::fs;
+
+fn run(config: Config) -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt; {
+    let contents = fs::read_to_string(&amp;config.file_path)?;
+
+    println!("With text:\n{contents}");
+
+    Ok(())
+}</code></pre>
+
+        <p>Разберём три детали:</p>
+        <ul>
+          <li><strong><code>Result&lt;(), Box&lt;dyn Error&gt;&gt;</code></strong> — тип успеха <code>()</code> (unit, «ничего полезного не возвращаю»), тип ошибки — <strong>трейт-объект</strong> <code>Box&lt;dyn Error&gt;</code>. Это «указатель на любое значение, реализующее трейт <code>Error</code>»: конкретный тип ошибки нам не важен, важно лишь, что её можно показать и с ней можно работать как с ошибкой. <code>dyn</code> — сокращение от <em>dynamic</em>. Трейт-объекты подробно будут в главе 18.</li>
+          <li><strong><code>?</code></strong> — если <code>read_to_string</code> вернула <code>Err(e)</code>, оператор немедленно возвращает эту ошибку из <code>run</code>, обернув её в <code>Box</code>; если <code>Ok(contents)</code> — распаковывает строку и продолжает выполнение. Никакой паники.</li>
+          <li><strong><code>Ok(())</code></strong> — в конце сообщаем об успехе. Запись <code>Ok(())</code> выглядит непривычно, но это идиоматичный способ сказать: «функция отработала ради побочного эффекта, возвращать нечего».</li>
+        </ul>
+
+        <p>Чтобы <code>?</code> был допустим, функция обязана возвращать <code>Result</code> (или <code>Option</code>) — отсюда и новая сигнатура <code>run</code>. А раз <code>run</code> теперь возвращает <code>Result</code>, <code>main</code> должен его проверить. Если просто написать <code>run(config);</code>, компилятор выдаст предупреждение <code>unused Result that must be used</code>: результат нельзя молча игнорировать. Правильно обработать его так:</p>
+
+        <pre data-lang="rust" data-title="фрагмент main"><code>if let Err(e) = run(config) {
+    println!("Application error: {e}");
+    process::exit(1);
+}</code></pre>
+
+        <p>Конструкция <code>if let Err(e) = ...</code> срабатывает только при ошибке: печатаем сообщение и выходим с кодом 1. Если <code>run</code> вернула <code>Ok(())</code>, ничего делать не нужно. А с <code>?</code> ошибка «всплывает» из глубины вызова наверх, в <code>main</code>, — именно там, где мы решаем, как её показать.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> <code>expect</code> — не обработка ошибок</p>
+          <p><code>expect("...")</code> не обрабатывает ошибку, а превращает её в панику с вашим текстом. Для прототипа это нормально, но в готовой утилите пользователь должен получить понятное сообщение и код возврата, а не дамп потока. Поэтому в <code>run</code> мы заменяем <code>expect</code> на <code>?</code>, а решение о печати и выходе оставляем в <code>main</code>.</p>
+        </div>
+
+        <p>Посмотрите на текущий <code>main</code>: он читает файл, печатает отладочную информацию, разбирает аргументы и обрабатывает ошибки. Функция делает слишком много разного. Следующий шаг — рефакторинг (refactoring), и начинать его лучше, пока программа ещё маленькая.</p>
+
+        <details class="quiz">
+          <summary>Что вернёт <code>fs::read_to_string("poem.txt")</code> и что делает оператор <code>?</code> в <code>run</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Возвращает <code>Result&lt;String, std::io::Error&gt;</code>: <code>Ok</code> с содержимым файла или <code>Err</code> с причиной ошибки. Оператор <code>?</code> при <code>Err</code> досрочно возвращает ошибку из <code>run</code> (преобразованную в <code>Box&lt;dyn Error&gt;</code>), а при <code>Ok</code> разворачивает строку и продолжает выполнение.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="refaktoring-i-oshibki" data-keywords="рефакторинг refactoring обработка ошибок error handling модульность modularity lib.rs main.rs Config Config::build run pub fn run Box dyn Error Box<dyn Error> Result Ok(()) ? process::exit парсинг аргументов parse_config clone структура проекта">Рефакторинг и ошибки</h2>
+
+        <p>Прежде чем наращивать функциональность, наведём порядок. У текущей программы четыре проблемы:</p>
+        <ol>
+          <li><code>main</code> делает слишком много: разбирает аргументы, читает файл и печатает результат. Чем больше задач у функции, тем труднее её понимать, тестировать и менять.</li>
+          <li>Переменные <code>query</code> и <code>file_path</code> — это настройки, а <code>contents</code> — уже рабочие данные. Чем длиннее <code>main</code>, тем больше переменных в области видимости и тем легче запутаться в их назначении.</li>
+          <li><code>expect</code> при любом сбое чтения печатает одно и то же: «Should have been able to read the file». Нет файла, нет прав, путь ведёт в каталог — пользователь не узнает причину.</li>
+          <li>Обработка ошибок размазана по коду, а при нехватке аргументов программа паникует с техническими подробностями.</li>
+        </ol>
+
+        <h3>Разделение ответственности: <code>main.rs</code> и <code>lib.rs</code></h3>
+        <p>В бинарных проектах Rust принято разделять «запуск программы» и «логику». Делают это так:</p>
+        <ul>
+          <li>разбить проект на <code>src/main.rs</code> и <code>src/lib.rs</code> и перенести логику в библиотеку;</li>
+          <li>пока разбор аргументов простой, оставить его в <code>main</code>;</li>
+          <li>когда разбор усложняется, вынести его в отдельные функции или типы;</li>
+          <li>в <code>main</code> оставить только: разбор аргументов, настройку конфигурации, вызов <code>run</code> из библиотеки и обработку ошибки, если <code>run</code> её вернёт.</li>
+        </ul>
+        <p>Главная выгода — тестируемость: функцию <code>main</code> напрямую вызвать из теста нельзя, а обычные функции библиотеки — можно. К тому же <code>main</code> становится настолько коротким, что его правильность видно с первого взгляда.</p>
+
+        <p>Переносы удобно делать маленькими шагами, после каждого запуская программу и проверяя, что ничего не сломалось:</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Шаг</th><th>Что меняем</th><th>Зачем</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>1</td><td>Выделяем <code>parse_config(args: &amp;[String]) -&gt; (&amp;str, &amp;str)</code></td><td><code>main</code> перестаёт знать, какой индекс чему соответствует</td></tr>
+              <tr><td>2</td><td>Возвращаем <code>Config { query, file_path }</code> вместо кортежа</td><td>У значений появляются говорящие имена полей и общий смысл</td></tr>
+              <tr><td>3</td><td>Превращаем <code>parse_config</code> в <code>Config::new(&amp;args)</code></td><td>Идиоматичный конструктор, связанный со структурой</td></tr>
+              <tr><td>4</td><td>Переименовываем в <code>Config::build</code> и возвращаем <code>Result</code></td><td>Ошибка аргументов обрабатывается без <code>panic!</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Совет: <code>clone()</code> на первом проходе — это нормально</p>
+          <p>В шаге 2 <code>Config</code> хранит владеемые <code>String</code>, полученные через <code>clone()</code> из <code>args</code>. Клонирование чуть медленнее и требует памяти, зато избавляет от времён жизни в структуре и позволяет двигаться дальше. Опытные разработчики часто избегают <code>clone</code>, но для двух маленьких строк, которые копируются один раз за запуск, это разумный компромисс. В главе 13 мы избавимся от клонирования с помощью итераторов.</p>
+        </div>
+
+        <p>После этих шагов <code>Config::build</code> выглядит так, как мы видели выше: проверяет <code>args.len() &lt; 3</code>, возвращает <code>Err("not enough arguments")</code> или <code>Ok(Config { query, file_path })</code>. <code>main</code> вызывает <code>unwrap_or_else</code>, печатает <code>Problem parsing arguments: {err}</code> и делает <code>process::exit(1)</code>.</p>
+
+        <h3>Выделяем <code>run</code> и возвращаем из неё <code>Result</code></h3>
+        <p>Теперь вынесем всё, что связано с логикой, в функцию <code>run(config: Config) -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt;</code>. Она принимает готовую конфигурацию, читает файл через <code>?</code>, печатает результат и возвращает <code>Ok(())</code>. Ошибку она не печатает и процесс не завершает — это работа <code>main</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs (фрагмент)"><code>fn main() {
+    let args: Vec&lt;String&gt; = env::args().collect();
+
+    let config = Config::build(&amp;args).unwrap_or_else(|err| {
+        println!("Problem parsing arguments: {err}");
+        process::exit(1);
+    });
+
+    if let Err(e) = run(config) {
+        println!("Application error: {e}");
+        process::exit(1);
+    }
+}
+
+fn run(config: Config) -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt; {
+    let contents = fs::read_to_string(&amp;config.file_path)?;
+
+    println!("With text:\n{contents}");
+
+    Ok(())
+}</code></pre>
+
+        <p>Почему здесь <code>if let Err(e) = run(config)</code>, а не <code>unwrap_or_else</code>, как для <code>Config::build</code>? <code>build</code> в случае успеха возвращает нужное нам значение <code>Config</code>, которое хочется «распаковать». А <code>run</code> в случае успеха возвращает <code>()</code> — распаковывать нечего, нас интересует только факт ошибки. Поэтому достаточно проверить вариант <code>Err</code>, напечатать <code>e</code> и выйти с кодом 1.</p>
+
+        <h3>Итоговая структура: тонкий <code>main.rs</code> и библиотека <code>lib.rs</code></h3>
+        <p>Пакет <code>minigrep</code> может содержать и бинарный, и библиотечный крейт одновременно. Всё, что лежит в <code>src/lib.rs</code>, компилируется как библиотека с именем <code>minigrep</code>; бинарный крейт из <code>src/main.rs</code> может подключать её через <code>use minigrep::...</code>. Перенесём в библиотеку <code>Config</code> с <code>build</code>, функцию <code>run</code> и пока пустую заготовку <code>search</code> (её мы напишем в следующем разделе через TDD).</p>
+
+        <pre data-lang="text" data-title="структура проекта"><code>minigrep/
+├── Cargo.toml
+├── poem.txt
+└── src/
+    ├── main.rs   # разбор аргументов, обработка ошибок, выход
+    └── lib.rs    # Config, run, search и тесты</code></pre>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::env;
+use std::process;
+
+use minigrep::{run, Config};
+
+fn main() {
+    let args: Vec&lt;String&gt; = env::args().collect();
+
+    let config = Config::build(&amp;args).unwrap_or_else(|err| {
+        println!("Problem parsing arguments: {err}");
+        process::exit(1);
+    });
+
+    if let Err(e) = run(config) {
+        println!("Application error: {e}");
+        process::exit(1);
+    }
+}</code></pre>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>use std::error::Error;
+use std::fs;
+
+pub struct Config {
+    pub query: String,
+    pub file_path: String,
+}
+
+impl Config {
+    pub fn build(args: &amp;[String]) -&gt; Result&lt;Config, &amp;'static str&gt; {
+        if args.len() &lt; 3 {
+            return Err("not enough arguments");
+        }
+
+        let query = args[1].clone();
+        let file_path = args[2].clone();
+
+        Ok(Config { query, file_path })
+    }
+}
+
+pub fn run(config: Config) -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt; {
+    let contents = fs::read_to_string(&amp;config.file_path)?;
+
+    for line in search(&amp;config.query, &amp;contents) {
+        println!("{line}");
+    }
+
+    Ok(())
+}
+
+pub fn search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt; {
+    unimplemented!();
+}</code></pre>
+
+        <p>Обратите внимание на <code>pub</code> у структуры, её полей, <code>build</code>, <code>run</code> и <code>search</code>: только публичные элементы библиотечного крейта видны из <code>main.rs</code> и из внешних программ. Заодно мы убрали из <code>main</code> отладочные <code>println!</code> про <code>Searching for</code> и <code>In file</code> — теперь программа печатает только результаты поиска.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Заметка: как в оригинале и как здесь</p>
+          <p>В листингах книги на этом шаге в <code>src/lib.rs</code> переносят только <code>search</code>, а <code>Config</code> и <code>run</code> ещё остаются в <code>src/main.rs</code>. Мы сразу доводим структуру до той, которой требует хорошая модульность: <code>main.rs</code> — тонкий, вся логика — в <code>lib.rs</code>. На сигнатуры и поведение это не влияет, только добавляет <code>pub</code> и импорт <code>use minigrep::{run, Config};</code>.</p>
+        </div>
+
+        <div class="callout pitfall">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🕳️</span> Ловушка: забыли <code>pub</code> у поля</p>
+          <p>Если сделать публичной структуру <code>Config</code>, но оставить поля приватными, <code>main.rs</code> не сможет прочитать <code>config.query</code>. В библиотечном крейте публичность распространяется на каждый элемент отдельно: <code>pub struct</code>, <code>pub</code> у полей, <code>pub fn</code> у методов и функций.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Зачем выносить логику из <code>main.rs</code> в <code>lib.rs</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Функцию <code>main</code> нельзя напрямую вызывать в тестах, а функции библиотечного крейта — можно. Кроме того, <code>main</code> остаётся маленьким и отвечает только за запуск и обработку ошибок, а логика переиспользуется и тестируется отдельно.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему для <code>run</code> используют <code>if let Err(e)</code>, а для <code>Config::build</code> — <code>unwrap_or_else</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>Config::build</code> при успехе возвращает <code>Config</code>, который нужно получить, поэтому <code>unwrap_or_else</code> одновременно и распаковывает <code>Ok</code>, и обрабатывает <code>Err</code>. <code>run</code> при успехе возвращает <code>()</code>, распаковывать нечего, и достаточно проверить только вариант <code>Err</code>, чтобы напечатать ошибку и выйти.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="tdd" data-keywords="TDD разработка через тестирование test-driven development тесты tests search search_case_insensitive lifetimes время жизни 'a contents lines contains to_lowercase Vec &str падающий тест unimplemented cfg(test) assert_eq поэма poem.txt регистр">Разработка через тестирование</h2>
+
+        <p>Теперь, когда <code>search</code> живёт в библиотеке отдельно от <code>main</code>, её легко тестировать: вызываем функцию с разными аргументами и проверяем возвращённые строки, не запуская бинарник. Функцию <code>search</code> напишем по методу <strong>разработки через тестирование</strong> (test-driven development, TDD):</p>
+        <ol>
+          <li>Пишем тест и запускаем его — убеждаемся, что он падает именно по ожидаемой причине.</li>
+          <li>Пишем или меняем ровно столько кода, чтобы тест прошёл.</li>
+          <li>Рефакторим, не ломая тесты.</li>
+          <li>Повторяем.</li>
+        </ol>
+        <p>Это лишь один из способов писать программы, но он хорошо ведёт дизайн кода и поддерживает высокое покрытие тестами с самого начала.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: разработка через тестирование</p>
+          <p><strong>TDD</strong> — цикл «красный → зелёный → рефакторинг»: сначала пишут тест на ещё не существующее поведение и смотрят, как он падает; затем минимальным кодом добиваются прохождения; затем улучшают код, следя, чтобы тесты остались зелёными.</p>
+        </div>
+
+        <h3>Пишем падающий тест</h3>
+        <p>Добавим в <code>src/lib.rs</code> модуль тестов (как в главе 11) и опишем желаемое поведение: <code>search</code> получает запрос и текст, а возвращает только строки текста, содержащие запрос. Пока тело функции — <code>unimplemented!()</code>, тест не пройдёт.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt; {
+    unimplemented!();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_result() {
+        let query = "duct";
+        let contents = "\
+Rust:
+safe, fast, productive.
+Pick three.";
+
+        assert_eq!(vec!["safe, fast, productive."], search(query, contents));
+    }
+}</code></pre>
+
+        <p>Тест ищет <code>"duct"</code> в трёх строках; совпадение только одно — <code>"safe, fast, productive."</code>. Обратный слэш после открывающей кавычки говорит Rust не добавлять перевод строки в начало литерала. <code>#[cfg(test)]</code> означает, что модуль тестов компилируется только при <code>cargo test</code>, а в обычную сборку не попадает.</p>
+
+        <p>Первый шаг TDD — убедиться, что тест падает. <code>unimplemented!()</code> как раз для этого и паникует с сообщением «not implemented». Заменим тело на минимальную заглушку, которая компилируется, но возвращает пустой вектор:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt; {
+    vec![]
+}</code></pre>
+
+        <p>Теперь тест компилируется и падает по правильной причине: <code>vec![]</code> не равен вектору с ожидаемой строкой. Это и есть «красная» фаза TDD.</p>
+
+        <h3>Зачем в сигнатуре <code>'a</code></h3>
+        <p>В сигнатуре <code>search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt;</code> время жизни связано только с <code>contents</code>. Это прямо говорит компилятору: возвращаемые строки — это срезы того самого текста, который пришёл в <code>contents</code>, а не запроса <code>query</code>. Если забыть аннотации, компилятор не поймёт, с каким из двух аргументов связан результат:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo build
+   Compiling minigrep v0.1.0 (file:///projects/minigrep)
+error[E0106]: missing lifetime specifier
+ --&gt; src/lib.rs:1:51
+  |
+1 | pub fn search(query: &amp;str, contents: &amp;str) -&gt; Vec&lt;&amp;str&gt; {
+  |                      ----            ----         ^ expected named lifetime parameter
+  |
+  = help: this function's return type contains a borrowed value, but the signature does not say whether it is borrowed from `query` or `contents`
+help: consider introducing a named lifetime parameter
+  |
+1 | pub fn search&lt;'a&gt;(query: &amp;'a str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt; {
+  |              ++++         ++                 ++              ++</code></pre>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Подсказка компилятора не всегда идеальна</p>
+          <p>Компилятор предлагает привязать к <code>'a</code> и <code>query</code>, и <code>contents</code>, но нам это не нужно: результат берётся из <code>contents</code>, а запрос <code>query</code> лишь используется для сравнения. Правильная сигнатура — <code>search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt;</code>. Время жизни у <code>query</code> своё, независимое.</p>
+        </div>
+
+        <h3>Проходим тест: <code>lines</code>, <code>contains</code> и <code>push</code></h3>
+        <p>Чтобы реализовать <code>search</code>, нужно по шагам: пройти по строкам <code>contents</code>; проверить, содержит ли строка запрос; подходящие строки сложить в вектор; вернуть вектор. Метод <code>lines()</code> разбивает строку на строки (без символов перевода строки), <code>contains()</code> проверяет вхождение подстроки, <code>push()</code> добавляет элемент в <code>Vec</code>.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt; {
+    let mut results = Vec::new();
+
+    for line in contents.lines() {
+        if line.contains(query) {
+            results.push(line);
+        }
+    }
+
+    results
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.22s
+     Running unittests src/lib.rs (target/debug/deps/minigrep-9cd200e5fac0fc94)
+
+running 1 test
+test tests::one_result ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s</code></pre>
+
+        <p>Тест зелёный. Проверим утилиту на стихотворении: слово <code>frog</code> должно дать одну строку, <code>body</code> — три, а слово, которого в тексте нет, — ни одной.</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run -- frog poem.txt
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.38s
+     Running `target/debug/minigrep frog poem.txt`
+How public, like a frog
+
+$ cargo run -- body poem.txt
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.0s
+     Running `target/debug/minigrep body poem.txt`
+I'm nobody! Who are you?
+Are you nobody, too?
+How dreary to be somebody!
+
+$ cargo run -- monomorphization poem.txt
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.0s
+     Running `target/debug/minigrep monomorphization poem.txt`</code></pre>
+
+        <h3>Поиск без учёта регистра: <code>search_case_insensitive</code></h3>
+        <p>Добавим вторую функцию — поиск без учёта регистра. Снова начинаем с теста: переименуем старый тест в <code>case_sensitive</code> и добавим в его текст строку <code>"Duct tape."</code> с большой буквы — она не должна находиться при регистрозависимом поиске. Затем напишем тест <code>case_insensitive</code>: запрос <code>"rUsT"</code> должен найти и <code>"Rust:"</code>, и <code>"Trust me."</code>.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn case_sensitive() {
+        let query = "duct";
+        let contents = "\
+Rust:
+safe, fast, productive.
+Pick three.
+Duct tape.";
+
+        assert_eq!(vec!["safe, fast, productive."], search(query, contents));
+    }
+
+    #[test]
+    fn case_insensitive() {
+        let query = "rUsT";
+        let contents = "\
+Rust:
+safe, fast, productive.
+Pick three.
+Trust me.";
+
+        assert_eq!(
+            vec!["Rust:", "Trust me."],
+            search_case_insensitive(query, contents)
+        );
+    }
+}</code></pre>
+
+        <p>Сначала тест не компилируется: функции <code>search_case_insensitive</code> ещё нет. Можно временно добавить заглушку с <code>vec![]</code>, чтобы увидеть корректное падение теста, а затем написать реализацию. Она почти совпадает с <code>search</code>, только и запрос, и каждая строка приводятся к нижнему регистру через <code>to_lowercase()</code>.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn search_case_insensitive&lt;'a&gt;(
+    query: &amp;str,
+    contents: &amp;'a str,
+) -&gt; Vec&lt;&amp;'a str&gt; {
+    let query = query.to_lowercase();
+    let mut results = Vec::new();
+
+    for line in contents.lines() {
+        if line.to_lowercase().contains(&amp;query) {
+            results.push(line);
+        }
+    }
+
+    results
+}</code></pre>
+
+        <p>Разберём детали:</p>
+        <ul>
+          <li><code>let query = query.to_lowercase();</code> затеняет (shadowing) исходный параметр. Теперь <code>query</code> — это новая <code>String</code> в нижнем регистре, а не срез.</li>
+          <li>Так как <code>to_lowercase()</code> создаёт новые данные, строка выделяется в куче. Для <code>"rUsT"</code> получаем <code>"rust"</code>.</li>
+          <li><code>contains</code> принимает <code>&amp;str</code>, поэтому в него передают <code>&amp;query</code>, а не <code>query</code>.</li>
+          <li>Строка <code>line.to_lowercase()</code> тоже создаёт временную <code>String</code>, в которой ищется запрос.</li>
+          <li>Возвращаются всё равно срезы исходного <code>line</code> — поэтому время жизни результата по-прежнему связано только с <code>contents</code>.</li>
+        </ul>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Заметка: <code>to_lowercase</code> и Unicode</p>
+          <p><code>to_lowercase()</code> корректно обрабатывает основные случаи Unicode, но не является стопроцентно точной для всех языков и особых символов. Для настоящей утилиты стоило бы подумать о полноценной нормализации, но для учебного проекта и базовых латинских букв этого достаточно.</p>
+        </div>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.33s
+     Running unittests src/lib.rs (target/debug/deps/minigrep-9cd200e5fac0fc94)
+
+running 2 tests
+test tests::case_insensitive ... ok
+test tests::case_sensitive ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+        <p>Обе функции готовы и покрыты тестами. Осталось научить <code>run</code> выбирать нужную — этим займёмся в разделе о переменных окружения.</p>
+
+        <details class="quiz">
+          <summary>Почему в <code>search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt;</code> время жизни привязано к <code>contents</code>, а не к <code>query</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Возвращаемые строки — это срезы текста <code>contents</code>, а не строки запроса. Компилятор должен знать, что результат живёт не дольше <code>contents</code>; с <code>query</code> результат не связан.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Зачем в <code>search_case_insensitive</code> перед сравнением вызывается <code>to_lowercase()</code> и для запроса, и для строки?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Чтобы сравнение не зависело от регистра: <code>"rUsT"</code> превращается в <code>"rust"</code>, а <code>"Rust:"</code> — в <code>"rust:"</code>, после чего <code>contains</code> находит совпадение. Если привести только одну сторону, регистр всё ещё будет влиять на результат.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="peremennaya-okruzheniya" data-keywords="переменные окружения environment variables env::var IGNORE_CASE ignore_case is_ok is_err Result VarError Config поле bool регистр case_sensitive search_case_insensitive тесты set_var unsafe PowerShell">Переменные окружения</h2>
+
+        <p>Добавим возможность искать без учёта регистра, включаемую через переменную окружения. Можно было бы сделать отдельный флаг командной строки, но переменная удобнее: пользователь выставляет <code>IGNORE_CASE=1</code> один раз, и все запуски в этой сессии терминала становятся регистронезависимыми.</p>
+
+        <h3>Читаем <code>IGNORE_CASE</code> через <code>env::var</code></h3>
+        <p>Функция <code>std::env::var</code> принимает имя переменной и возвращает <code>Result&lt;String, VarError&gt;</code>: <code>Ok(значение)</code>, если переменная задана, и <code>Err</code>, если она не задана или содержит некорректный Unicode. Нам не нужно само значение — важно лишь, установлена ли переменная, поэтому берём <code>is_ok()</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs (фрагмент)"><code>use std::env;
+
+pub struct Config {
+    pub query: String,
+    pub file_path: String,
+    pub ignore_case: bool,
+}
+
+impl Config {
+    pub fn build(args: &amp;[String]) -&gt; Result&lt;Config, &amp;'static str&gt; {
+        if args.len() &lt; 3 {
+            return Err("not enough arguments");
+        }
+
+        let query = args[1].clone();
+        let file_path = args[2].clone();
+
+        let ignore_case = env::var("IGNORE_CASE").is_ok();
+
+        Ok(Config {
+            query,
+            file_path,
+            ignore_case,
+        })
+    }
+}</code></pre>
+
+        <p>Метод <code>is_ok()</code> возвращает <code>true</code>, если в <code>Result</code> лежит <code>Ok</code>, и <code>false</code> для <code>Err</code>. Парный ему <code>is_err()</code> делает наоборот — возвращает <code>true</code> при ошибке. Здесь <code>is_err()</code> дал бы противоположный смысл: <code>let ignore_case = env::var("IGNORE_CASE").is_err();</code> включал бы регистронезависимый поиск, когда переменная <em>не</em> задана. Будьте внимательны с отрицаниями.</p>
+
+        <h3>Выбираем функцию в <code>run</code></h3>
+        <p>Теперь <code>run</code> смотрит на поле <code>ignore_case</code> и вызывает либо <code>search</code>, либо <code>search_case_insensitive</code>. Обе функции возвращают <code>Vec&lt;&amp;str&gt;</code>, поэтому результат <code>if</code> можно сохранить в одну переменную <code>results</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs (фрагмент)"><code>pub fn run(config: Config) -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt; {
+    let contents = fs::read_to_string(&amp;config.file_path)?;
+
+    let results = if config.ignore_case {
+        search_case_insensitive(&amp;config.query, &amp;contents)
+    } else {
+        search(&amp;config.query, &amp;contents)
+    };
+
+    for line in results {
+        println!("{line}");
+    }
+
+    Ok(())
+}</code></pre>
+
+        <p>Обратите внимание: <code>search</code> и <code>search_case_insensitive</code> определены в этом же файле, поэтому импортировать их из <code>minigrep</code> не нужно — они уже в области видимости. Строка <code>use minigrep::{search, search_case_insensitive};</code> понадобилась бы только в другом крейте. <code>main.rs</code> при этом не меняется: он по-прежнему собирает <code>Config</code> и вызывает <code>run</code>.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Свойство</th><th><code>search</code></th><th><code>search_case_insensitive</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Учёт регистра</td><td>Да</td><td>Нет</td></tr>
+              <tr><td>Запрос</td><td><code>line.contains(query)</code></td><td><code>line.to_lowercase().contains(&amp;query)</code> после <code>query.to_lowercase()</code></td></tr>
+              <tr><td>Дополнительные выделения памяти</td><td>Нет</td><td>Да, по <code>String</code> на запрос и на каждую строку</td></tr>
+              <tr><td>Когда вызывается</td><td><code>ignore_case == false</code></td><td><code>ignore_case == true</code></td></tr>
+              <tr><td>Возвращаемый тип</td><td><code>Vec&lt;&amp;'a str&gt;</code></td><td><code>Vec&lt;&amp;'a str&gt;</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Проверяем в терминале</h3>
+        <p>Сначала запустим без переменной окружения. Запрос <code>to</code> в нижнем регистре найдёт только строки с маленьким «to»:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run -- to poem.txt
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.0s
+     Running `target/debug/minigrep to poem.txt`
+Are you nobody, too?
+How dreary to be somebody!</code></pre>
+
+        <p>Теперь выставим <code>IGNORE_CASE=1</code> перед командой в Unix-подобных оболочках (bash, zsh):</p>
+
+        <pre data-lang="bash" data-title="терминал"><code>$ IGNORE_CASE=1 cargo run -- to poem.txt
+Are you nobody, too?
+How dreary to be somebody!
+To tell your name the livelong day
+To an admiring bog!</code></pre>
+
+        <p>Появились строки с «To» в начале — регистр больше не мешает. В PowerShell переменную и запуск делают двумя командами, а снимают через <code>Remove-Item</code>:</p>
+
+        <pre data-lang="console" data-title="PowerShell"><code>PS&gt; $Env:IGNORE_CASE=1; cargo run -- to poem.txt
+PS&gt; Remove-Item Env:IGNORE_CASE</code></pre>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Заметка: <code>is_ok()</code> против <code>is_err()</code></p>
+          <p><code>env::var("IGNORE_CASE")</code> возвращает <code>Ok(value)</code>, если переменная существует (даже с пустым значением), и <code>Err(VarError::NotPresent)</code>, если её нет. <code>is_ok()</code> — «переменная задана», <code>is_err()</code> — «переменная не задана или содержит некорректный Unicode». Значение переменной мы не читаем, поэтому не используем <code>unwrap</code>, <code>expect</code> или сопоставление с образцом.</p>
+        </div>
+
+        <h3>Тесты и переменные окружения</h3>
+        <p>В оригинале главы <code>IGNORE_CASE</code> не проверяется юнит-тестами: тесты <code>case_sensitive</code> и <code>case_insensitive</code> вызывают функции поиска напрямую. И это правильно: переменные окружения — общее состояние всего процесса, а тесты по умолчанию выполняются параллельно в нескольких потоках. Если один тест выставит <code>IGNORE_CASE</code>, другой может увидеть это значение и повести себя иначе; результат станет плавающим.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Не меняйте переменные окружения в тестах без нужды</p>
+          <p>Начиная с редакции Rust 2024 функции <code>std::env::set_var</code> и <code>remove_var</code> объявлены <code>unsafe</code> именно из-за гонок между потоками. Если всё же нужно протестировать чтение переменной, выносите проверку в отдельную функцию, принимающую значение параметром, либо запускайте такие тесты последовательно и осторожно. В нашем случае достаточно тестировать <code>search</code> и <code>search_case_insensitive</code>, а ветвление <code>if config.ignore_case</code> проверяется чтением кода и ручным запуском.</p>
+        </div>
+
+        <p>Кстати, многие программы поддерживают и аргумент, и переменную окружения для одной настройки и решают, что имеет приоритет. Попробуйте как упражнение добавить флаг <code>--ignore-case</code> и самостоятельно определить, кто главнее, если флаг и переменная противоречат друг другу.</p>
+
+        <details class="quiz">
+          <summary>Что возвращает <code>env::var("IGNORE_CASE")</code> и почему в коде используют <code>.is_ok()</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Возвращает <code>Result&lt;String, VarError&gt;</code>: <code>Ok(значение)</code>, если переменная задана, и <code>Err</code>, если нет (или значение не является корректным Unicode). Нам важно только наличие переменной, а не её значение, поэтому <code>.is_ok()</code> превращает результат в <code>bool</code>: <code>true</code> — искать без учёта регистра.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="stderr" data-keywords="stderr стандартный поток ошибок standard error stdout стандартный вывод standard output eprintln println перенаправление вывода redirect output.txt 2> 2>> process::exit код возврата 1 cargo run > output.txt">Вывод ошибок в stderr</h2>
+
+        <p>Сейчас все сообщения печатаются через <code>println!</code>, то есть в стандартный вывод (standard output, stdout). Но у терминальных программ есть два потока вывода: <strong>stdout</strong> — для полезных данных и <strong>stderr</strong> (standard error) — для ошибок и диагностики. Разделение позволяет перенаправить результаты работы в файл, а ошибки по-прежнему видеть на экране.</p>
+
+        <h3>Смотрим, куда попадает ошибка</h3>
+        <p>Запустим программу без аргументов и перенаправим stdout с помощью <code>&gt;</code> в файл <code>output.txt</code>:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run &gt; output.txt</code></pre>
+
+        <p>Сообщения об ошибке на экране нет — значит, оно ушло в файл. Проверим содержимое <code>output.txt</code>:</p>
+
+        <pre data-lang="text" data-title="output.txt"><code>Problem parsing arguments: not enough arguments</code></pre>
+
+        <p>Так ведёт себя плохо воспитанная консольная программа: пользователь хотел сохранить результаты, а получил в файле текст ошибки вместо данных. Ошибки должны идти в <code>stderr</code> — тогда <code>output.txt</code> останется пустым, а сообщение будет видно на экране.</p>
+
+        <h3><code>eprintln!</code> вместо <code>println!</code></h3>
+        <p>Макрос <code>println!</code> умеет писать только в stdout. Для stderr в стандартной библиотеке есть парный макрос <code>eprintln!</code>. Благодаря рефакторингу все сообщения об ошибках собраны в одном месте — в <code>main</code>, поэтому достаточно заменить два вызова:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::env;
+use std::process;
+
+use minigrep::{run, Config};
+
+fn main() {
+    let args: Vec&lt;String&gt; = env::args().collect();
+
+    let config = Config::build(&amp;args).unwrap_or_else(|err| {
+        eprintln!("Problem parsing arguments: {err}");
+        process::exit(1);
+    });
+
+    if let Err(e) = run(config) {
+        eprintln!("Application error: {e}");
+        process::exit(1);
+    }
+}</code></pre>
+
+        <p>Вывод результатов поиска в <code>run</code> остаётся на <code>println!</code> — это же не ошибка, а полезные данные. Проверим ещё раз:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run &gt; output.txt
+Problem parsing arguments: not enough arguments</code></pre>
+
+        <p>Ошибка снова на экране, а <code>output.txt</code> пуст. Теперь успешный запуск с тем же перенаправлением:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run -- to poem.txt &gt; output.txt</code></pre>
+
+        <p>На экране ничего не появилось, зато в файле — ровно результаты поиска:</p>
+
+        <pre data-lang="text" data-title="output.txt"><code>Are you nobody, too?
+How dreary to be somebody!</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Макрос</th><th>Поток</th><th>Назначение</th><th>Попадает в файл при <code>&gt; output.txt</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>println!</code></td><td><code>stdout</code></td><td>Результаты работы, данные</td><td>Да</td></tr>
+              <tr><td><code>eprintln!</code></td><td><code>stderr</code></td><td>Ошибки, предупреждения, диагностика</td><td>Нет, остаётся на экране</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Запись в shell</th><th>Что перенаправляет</th><th>Режим</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>&gt; file</code></td><td><code>stdout</code> (дескриптор 1)</td><td>Перезаписать файл</td></tr>
+              <tr><td><code>&gt;&gt; file</code></td><td><code>stdout</code></td><td>Дописать в конец</td></tr>
+              <tr><td><code>2&gt; file</code></td><td><code>stderr</code> (дескриптор 2)</td><td>Перезаписать файл</td></tr>
+              <tr><td><code>2&gt;&gt; file</code></td><td><code>stderr</code></td><td>Дописать в конец</td></tr>
+              <tr><td><code>&amp;&gt; file</code></td><td><code>stdout</code> и <code>stderr</code> (bash)</td><td>Перезаписать файл</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🧩</span> Аналогия: две трубы</p>
+          <p>Представьте, что программа выводит данные по двум отдельным трубам. В одну (<code>stdout</code>) течёт продукт — строки, найденные в файле; в другую (<code>stderr</code>) — служебные сообщения о поломках. Перенаправление <code>&gt;</code> подсоединяет к файлу только первую трубу, а вторая продолжает литься на экран. Если смешать всё в одной трубе, в файл с результатами попадёт мусор.</p>
+        </div>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Заметка: сообщения cargo и <code>2&gt;&gt;</code></p>
+          <p>Собственные сообщения cargo (<code>Compiling</code>, <code>Finished</code>, <code>Running</code>) тоже пишутся в <code>stderr</code>, поэтому при <code>cargo run ... &gt; output.txt</code> они могут остаться на экране. Это нормально. Если нужен полностью «чистый» запуск, соберите программу и запускайте бинарник напрямую: <code>./target/debug/minigrep to poem.txt &gt; output.txt</code>. А чтобы копить ошибки в отдельном журнале, используйте <code>2&gt;&gt; errors.log</code> — файл будет дополняться при каждом запуске.</p>
+        </div>
+
+        <p>Итак, проект готов. <code>minigrep</code> разбирает аргументы, читает файл, ищет строки с учётом или без учёта регистра (по <code>IGNORE_CASE</code>), сообщает об ошибках в <code>stderr</code> и возвращает ненулевой код возврата при сбое. Юнит-тесты в <code>src/lib.rs</code> покрывают обе функции поиска; интеграционных тестов через <code>std::process::Command</code> в оригинале главы 12 нет — проверка ограничивается юнит-тестами и ручными запусками. Финальную структуру удобно держать перед глазами:</p>
+
+        <pre data-lang="text" data-title="итог проекта"><code>minigrep/
+├── Cargo.toml
+├── poem.txt
+└── src/
+    ├── main.rs   # ~20 строк: аргументы, вызов run, eprintln!, exit(1)
+    └── lib.rs    # Config, build, run, search, search_case_insensitive, тесты</code></pre>
+
+        <p>Запуск готовой программы выглядит так:</p>
+
+        <pre data-lang="bash" data-title="примеры запуска"><code># обычный поиск
+cargo run -- to poem.txt
+
+# поиск без учёта регистра
+IGNORE_CASE=1 cargo run -- to poem.txt
+
+# сохранить результаты в файл, ошибки оставить на экране
+cargo run -- to poem.txt &gt; output.txt
+
+# запустить тесты
+cargo test</code></pre>
+
+        <details class="quiz">
+          <summary>Почему сообщения об ошибках печатают через <code>eprintln!</code>, а результаты поиска — через <code>println!</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>println!</code> пишет в <code>stdout</code>, <code>eprintln!</code> — в <code>stderr</code>. При перенаправлении <code>cargo run ... &gt; output.txt</code> в файл попадёт только <code>stdout</code>, то есть результаты поиска, а ошибки останутся видны на экране. Если печатать ошибки в <code>stdout</code>, они окажутся в файле с данными.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что сделает команда <code>cargo run -- to poem.txt 2&gt;&gt; errors.log</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Она допишет в конец файла <code>errors.log</code> всё, что программа (и cargo) вывела в <code>stderr</code>: сообщения об ошибках и служебные строки сборки. Результаты поиска, которые идут в <code>stdout</code>, останутся на экране, а не в файле.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li><code>env::args()</code> даёт итератор аргументов; <code>collect::&lt;Vec&lt;String&gt;&gt;()</code> собирает его в вектор, где <code>args[0]</code> — имя программы. На не-UTF-8 аргументах <code>args()</code> паникует, для любых путей есть <code>args_os()</code> с <code>OsString</code>.</li>
+            <li>Настройки запуска группируют в структуру <code>Config</code>. <code>Config::build(args) -&gt; Result&lt;Config, &amp;'static str&gt;</code> возвращает ошибку при нехватке аргументов; вызывающий обрабатывает её через <code>unwrap_or_else</code> и <code>process::exit(1)</code>. Имя <code>build</code>, а не <code>new</code>, потому что создание может не удаться.</li>
+            <li><code>fs::read_to_string(&amp;config.file_path)?</code> возвращает <code>Result&lt;String, io::Error&gt;</code>. Оператор <code>?</code> досрочно возвращает ошибку из функции; <code>Box&lt;dyn Error&gt;</code> позволяет вернуть ошибку любого типа, реализующего <code>Error</code>.</li>
+            <li><code>run(config: Config) -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt;</code> содержит логику и возвращает <code>Ok(())</code> при успехе. <code>main</code> остаётся тонким: разобрать аргументы, вызвать <code>run</code>, напечатать ошибку и выйти с кодом 1. Логику выносят в <code>src/lib.rs</code>, чтобы её можно было тестировать.</li>
+            <li>TDD: сначала падающий тест, затем минимальный код, затем рефакторинг. <code>search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt;</code> возвращает срезы <code>contents</code>, поэтому время жизни связано только с <code>contents</code>.</li>
+            <li><code>search_case_insensitive</code> приводит запрос и каждую строку к нижнему регистру через <code>to_lowercase()</code> и ищет через <code>contains</code>; запрос после преобразования — <code>String</code>, поэтому в <code>contains</code> передают <code>&amp;query</code>.</li>
+            <li>Переменная окружения читается через <code>env::var("IGNORE_CASE").is_ok()</code>; результат кладут в поле <code>ignore_case</code> структуры <code>Config</code>. Тесты не должны менять переменные окружения процесса: они общие и параллельные.</li>
+            <li>Результаты печатают в <code>stdout</code> через <code>println!</code>, ошибки — в <code>stderr</code> через <code>eprintln!</code>. <code>&gt;</code> перенаправляет только stdout, <code>2&gt;</code> и <code>2&gt;&gt;</code> — stderr. Ошибки и ненулевой код возврата (<code>process::exit(1)</code>) — признак корректного поведения консольной утилиты.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Вы написали полноценную консольную утилиту и на практике соединили модульность, обработку ошибок, время жизни и тесты. Следующая глава — <strong>«Итераторы и замыкания»</strong>: вы узнаете, как замыкания захватывают окружение, как работают итераторы и адаптеры вроде <code>map</code> и <code>filter</code>, и как с их помощью сделать <code>minigrep</code> короче и быстрее — например, избавиться от <code>clone()</code> в <code>Config::build</code> и печатать результаты по мере нахождения.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch12-00-an-io-project.html" target="_blank" rel="noopener">The Rust Programming Language, глава 12</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

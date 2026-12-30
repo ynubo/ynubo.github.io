@@ -1,0 +1,1030 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 11. Автоматические тесты — Rust понятно</title>
+  <meta name="description" content="Как писать и запускать тесты в Rust: #[test], assert!, assert_eq!, assert_ne!, should_panic, Result в тестах, cargo test, фильтрация, #[ignore], модульные и интеграционные тесты.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="11-tests">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 11</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 11 <span class="dot"></span> 3-е издание <span class="dot"></span> ~32 мин</div>
+          <h1>Автоматические тесты</h1>
+          <p class="lead">Компилятор Rust ловит несовпадение типов, неверные заимствования и множество других ошибок ещё до запуска программы. Но он не знает, что ваша функция <code>add_two</code> действительно прибавляет 2, а не 10. Для этого нужны <strong>автоматические тесты</strong> (automated tests): функции, которые проверяют, что код ведёт себя так, как задумано. В этой главе — как писать тесты с <code>#[test]</code> и макросами <code>assert!</code>, как запускать их через <code>cargo test</code>, фильтровать и игнорировать, а также как правильно раскладывать тесты по проекту.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 32 мин чтения</span>
+            <span class="chip">Уровень: новичок</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><strong>Тест</strong> — обычная функция с атрибутом <code>#[test]</code>. Команда <code>cargo test</code> собирает тестовый бинарник и запускает все такие функции через <strong>test runner</strong> (исполнитель тестов).</li>
+            <li><code>assert!(условие)</code> проверяет, что условие истинно. <code>assert_eq!(a, b)</code> и <code>assert_ne!(a, b)</code> сравнивают два значения и при ошибке печатают оба.</li>
+            <li>У всех трёх макросов можно указать своё сообщение в стиле <code>format!</code> — например, <code>assert!(result.contains("Carol"), "got {result}")</code>.</li>
+            <li><code>#[should_panic]</code> проверяет, что код паникует; <code>expected = "..."</code> уточняет, какой текст должна содержать паника. Тест также может возвращать <code>Result&lt;(), E&gt;</code> и использовать <code>?</code>, но не вместе с <code>#[should_panic]</code>.</li>
+            <li>По умолчанию <code>cargo test</code> запускает тесты параллельно и перехватывает их вывод. <code>--test-threads=1</code> делает запуск последовательным, <code>--nocapture</code> и <code>--show-output</code> показывают <code>println!</code>.</li>
+            <li>Фильтр по имени: <code>cargo test add</code> запустит только тесты, в имени которых есть <code>add</code>. Флаг <code>#[ignore]</code> исключает долгий тест, а <code>cargo test -- --ignored</code> запускает только его.</li>
+            <li>Модульные тесты (unit tests) живут рядом с кодом в <code>#[cfg(test)] mod tests</code> и видят приватные функции. Интеграционные тесты (integration tests) лежат в папке <code>tests/</code>, каждый файл там — отдельный крейт, и общий код выносят в <code>tests/common/mod.rs</code>.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="kak-pisat-testy" data-keywords="тесты тестирование tests test harness test runner #[test] атрибут assert! assert_eq! assert_ne! should_panic expected Result is_ok is_err макросы сообщения об ошибке panic adder Rectangle can_hold add_two Guess left right PartialEq Debug">Как писать тесты</h2>
+
+        <p>Тест в Rust — это обычная функция, которая проверяет, что код работает так, как вы ожидаете. Обычно тело теста делает три вещи: готовит нужные данные, вызывает проверяемый код и убеждается, что результат совпал с ожидаемым.</p>
+
+        <p>Функция становится тестом с помощью <strong>атрибута</strong> <code>#[test]</code> перед <code>fn</code>. Атрибуты — это метаданные о коде; вы уже встречали <code>#[derive]</code> в главе 5. Когда вы запускаете <code>cargo test</code>, Rust собирает специальный тестовый бинарник, а встроенный <strong>test harness</strong> (тестовая обвязка) и <strong>test runner</strong> (исполнитель тестов) находят все функции с <code>#[test]</code>, запускают их и сообщают, какие прошли, а какие упали.</p>
+
+        <h3>Первый тест: проект adder</h3>
+        <p>Создадим библиотечный проект <code>adder</code>, который умеет складывать два числа:</p>
+
+        <pre data-lang="bash" data-title="терминал"><code>$ cargo new adder --lib
+     Created library `adder` project
+$ cd adder</code></pre>
+
+        <p>Cargo сразу сгенерирует шаблон с примером функции и первым тестом в <code>src/lib.rs</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn add(left: u64, right: u64) -&gt; u64 {
+    left + right
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_works() {
+        let result = add(2, 2);
+        assert_eq!(result, 4);
+    }
+}</code></pre>
+
+        <p>Разберём шаблон по частям. <code>#[test]</code> помечает функцию <code>it_works</code> как тест. <code>#[cfg(test)]</code> у модуля <code>tests</code> говорит компилятору включать этот код только при запуске тестов — подробнее в разделе об организации. <code>use super::*;</code> втягивает в область видимости тестов всё из родительского модуля, включая функцию <code>add</code>. Наконец, <code>assert_eq!(result, 4)</code> проверяет, что результат сложения равен 4.</p>
+
+        <p>Запускаем <code>cargo test</code>:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+   Compiling adder v0.1.0 (file:///projects/adder)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.57s
+     Running unittests src/lib.rs (target/debug/deps/adder-01ad14159ff659ab)
+
+running 1 test
+test tests::it_works ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests adder
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+        <p>В выводе стоит обратить внимание на несколько строк:</p>
+        <ul>
+          <li><code>running 1 test</code> — сколько тестов будет запущено.</li>
+          <li><code>test tests::it_works ... ok</code> — полное имя теста (вместе с модулем <code>tests</code>) и результат <code>ok</code>.</li>
+          <li><code>test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out</code> — сводка: сколько прошло, сколько упало, сколько пропущено через <code>#[ignore]</code>, сколько отфильтровано по имени. <code>0 measured</code> относится к бенчмаркам, которые пока доступны только в nightly Rust.</li>
+          <li><code>Doc-tests adder</code> — блок для примеров из документации (doc-tests). Их мы разберём в главе 14, а пока там просто ноль тестов.</li>
+        </ul>
+
+        <p>Теперь добавим второй тест, который намеренно падает, — для этого вызовем макрос <code>panic!</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs (фрагмент)"><code>#[test]
+fn another() {
+    panic!("Make this test fail");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+   Compiling adder v0.1.0 (file:///projects/adder)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.72s
+     Running unittests src/lib.rs (target/debug/deps/adder-92948b65e88960b4)
+
+running 2 tests
+test tests::another ... FAILED
+test tests::exploration ... ok
+
+failures:
+
+---- tests::another stdout ----
+
+thread 'tests::another' (6019162) panicked at src/lib.rs:17:9:
+Make this test fail
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    tests::another
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`</code></pre>
+
+        <p>Вместо <code>ok</code> у теста появилось <code>FAILED</code>, а между списком тестов и сводкой — две новые секции. Первая, <code>failures</code>, подробно объясняет причину падения каждого упавшего теста: здесь видно, что <code>tests::another</code> упал на строке 17 файла <code>src/lib.rs</code> с сообщением <code>Make this test fail</code>. Вторая секция просто перечисляет имена упавших тестов — удобно, когда тестов много и подробный вывод занимает несколько экранов. Итоговая строка тоже меняется на <code>test result: FAILED</code>.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">ℹ️</span> Как тест считается упавшим</p>
+          <p>Каждый тест выполняется в отдельном потоке. Если внутри теста случается паника (<code>panic!</code> или упавший <code>assert!</code>), поток завершается, и тест помечается как <code>FAILED</code>. Никакой магии: тест падает тогда, когда паникует его код.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Что произойдёт, если внутри функции с <code>#[test]</code> вызвать <code>panic!()</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Тест будет помечен как <code>FAILED</code>. Каждый тест запускается в своём потоке; когда поток паникует, исполнитель тестов видит это и записывает тест в список упавших. Сообщение паники попадёт в секцию <code>failures</code> вывода <code>cargo test</code>.</p>
+          </div>
+        </details>
+
+        <h3>Проверка условий макросом assert!</h3>
+        <p>Макрос <code>assert!</code> из стандартной библиотеки принимает логическое выражение. Если оно истинно, ничего не происходит и тест проходит. Если ложно — <code>assert!</code> вызывает <code>panic!</code>, и тест падает.</p>
+
+        <p>Возьмём структуру <code>Rectangle</code> с методом <code>can_hold</code> из главы 5. Метод возвращает <code>bool</code> — идеальный случай для <code>assert!</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>#[derive(Debug)]
+struct Rectangle {
+    width: u32,
+    height: u32,
+}
+
+impl Rectangle {
+    fn can_hold(&amp;self, other: &amp;Rectangle) -&gt; bool {
+        self.width &gt; other.width &amp;&amp; self.height &gt; other.height
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn larger_can_hold_smaller() {
+        let larger = Rectangle {
+            width: 8,
+            height: 7,
+        };
+        let smaller = Rectangle {
+            width: 5,
+            height: 1,
+        };
+
+        assert!(larger.can_hold(&amp;smaller));
+    }
+
+    #[test]
+    fn smaller_cannot_hold_larger() {
+        let larger = Rectangle {
+            width: 8,
+            height: 7,
+        };
+        let smaller = Rectangle {
+            width: 5,
+            height: 1,
+        };
+
+        assert!(!smaller.can_hold(&amp;larger));
+    }
+}</code></pre>
+
+        <p>Во втором тесте правильный результат <code>can_hold</code> — <code>false</code>, поэтому перед передачей в <code>assert!</code> его нужно отрицать: <code>!smaller.can_hold(&amp;larger)</code>. Оба теста проходят.</p>
+
+        <p>А теперь спрячем в код ошибку: заменим в сравнении ширины <code>&gt;</code> на <code>&lt;</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs (фрагмент с ошибкой)"><code>impl Rectangle {
+    fn can_hold(&amp;self, other: &amp;Rectangle) -&gt; bool {
+        self.width &lt; other.width &amp;&amp; self.height &gt; other.height
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+   Compiling rectangle v0.1.0 (file:///projects/rectangle)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.66s
+     Running unittests src/lib.rs (target/debug/deps/rectangle-6584c4561e48942e)
+
+running 2 tests
+test tests::larger_can_hold_smaller ... FAILED
+test tests::smaller_cannot_hold_larger ... ok
+
+failures:
+
+---- tests::larger_can_hold_smaller stdout ----
+
+thread 'tests::larger_can_hold_smaller' (6020788) panicked at src/lib.rs:28:9:
+assertion failed: larger.can_hold(&amp;smaller)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    tests::larger_can_hold_smaller
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`</code></pre>
+
+        <p>Тесты поймали ошибку: ширина 8 не меньше ширины 5, поэтому <code>can_hold</code> вернул <code>false</code>. Однако сообщение <code>assertion failed: larger.can_hold(&amp;smaller)</code> показывает лишь само выражение — чему равны значения внутри, не видно. Для сравнения двух значений есть макросы получше.</p>
+
+        <h3>Сравнение значений: assert_eq! и assert_ne!</h3>
+        <p>Очень часто нужно проверить, что результат функции равен ожидаемому значению (или, наоборот, не равен). Для этого стандартная библиотека даёт пару макросов: <code>assert_eq!</code> проверяет равенство (<code>==</code>), а <code>assert_ne!</code> — неравенство (<code>!=</code>). Их главное преимущество: при ошибке они печатают <strong>оба</strong> значения, поэтому сразу видно, что пошло не так.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn add_two(a: u64) -&gt; u64 {
+    a + 2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_adds_two() {
+        let result = add_two(2);
+        assert_eq!(result, 4);
+    }
+}</code></pre>
+
+        <p>Если заменить в функции <code>a + 2</code> на <code>a + 3</code>, тест упадёт с очень информативным сообщением:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+   Compiling adder v0.1.0 (file:///projects/adder)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.61s
+     Running unittests src/lib.rs (target/debug/deps/adder-92948b65e88960b4)
+
+running 1 test
+test tests::it_adds_two ... FAILED
+
+failures:
+
+---- tests::it_adds_two stdout ----
+
+thread 'tests::it_adds_two' (6020955) panicked at src/lib.rs:12:9:
+assertion `left == right` failed
+  left: 5
+ right: 4
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    tests::it_adds_two
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`</code></pre>
+
+        <p>В некоторых языках аргументы проверки равенства называют <code>expected</code> и <code>actual</code>, и порядок важен. В Rust они называются <code>left</code> и <code>right</code>, и порядок не имеет значения: <code>assert_eq!(4, result)</code> даст то же самое сообщение <code>assertion `left == right` failed</code>. Главное — не перепутать, что есть что, при чтении вывода.</p>
+
+        <p><code>assert_ne!</code> пригодится, когда точное значение заранее неизвестно, но известно, каким оно <strong>точно не должно быть</strong>. Например, функция гарантированно меняет вход, но результат зависит от текущего времени или случайности — тогда разумно проверить, что вывод не равен входу.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Макрос</th><th>Что проверяет</th><th>Когда падает</th><th>Что печатает</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>assert!(expr)</code></td><td><code>expr</code> истинно</td><td><code>expr == false</code></td><td>Только текст выражения</td></tr>
+              <tr><td><code>assert_eq!(left, right)</code></td><td><code>left == right</code></td><td>Значения не равны</td><td>Оба значения <code>left</code> и <code>right</code></td></tr>
+              <tr><td><code>assert_ne!(left, right)</code></td><td><code>left != right</code></td><td>Значения равны</td><td>Оба значения <code>left</code> и <code>right</code></td></tr>
+              <tr><td><code>assert!(expr, "текст {x}")</code></td><td>То же, плюс своё сообщение</td><td>Условие ложно</td><td>Своё сообщение в стиле <code>format!</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout pitfall">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🪤</span> Для сравнения нужны PartialEq и Debug</p>
+          <p><code>assert_eq!</code> и <code>assert_ne!</code> используют операторы <code>==</code> и <code>!=</code>, а при падении печатают значения через отладочное форматирование (<code>{:?}</code>). Поэтому сравниваемые типы должны реализовывать трейты <code>PartialEq</code> и <code>Debug</code>. У примитивов и большинства типов стандартной библиотеки они уже есть, а для своих структур и перечислений обычно достаточно написать <code>#[derive(PartialEq, Debug)]</code>.</p>
+        </div>
+
+        <p>На всякий случай вспомним: без <code>PartialEq</code> не скомпилируется само сравнение <code>==</code>, а без <code>Debug</code> — печать значений при ошибке. Оба трейта выводятся автоматически, так что для собственных типов это почти всегда одна строка <code>#[derive(PartialEq, Debug)]</code> над определением.</p>
+
+        <details class="quiz">
+          <summary>Чем <code>assert_eq!(result, 4)</code> удобнее, чем <code>assert!(result == 4)</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>При ошибке <code>assert_eq!</code> печатает оба значения — <code>left: 5</code> и <code>right: 4</code>, — а <code>assert!</code> показывает только выражение <code>result == 4</code>. Кроме того, для <code>assert_eq!</code> компилятор проверяет, что типы реализуют <code>PartialEq</code> и <code>Debug</code>.</p>
+          </div>
+        </details>
+
+        <h3>Свои сообщения об ошибке</h3>
+        <p>У <code>assert!</code>, <code>assert_eq!</code> и <code>assert_ne!</code> можно указать дополнительное сообщение. Всё, что написано после обязательных аргументов, передаётся в макрос <code>format!</code>: можно использовать <code>{}</code>, именованные переменные и любые другие возможности форматирования. Это полезно, когда хочется задокументировать, что именно означает проверка.</p>
+
+        <p>Допустим, функция <code>greeting</code> приветствует человека по имени, и мы хотим убедиться, что имя попало в результат, но не хотим привязываться к точному тексту приветствия — он ещё может измениться:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn greeting(name: &amp;str) -&gt; String {
+    format!("Hello {name}!")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn greeting_contains_name() {
+        let result = greeting("Carol");
+        assert!(
+            result.contains("Carol"),
+            "Greeting did not contain name, value was `{result}`"
+        );
+    }
+}</code></pre>
+
+        <p>Если сломать <code>greeting</code> так, чтобы она возвращала просто <code>String::from("Hello!")</code>, тест упадёт. Без своего сообщения вывод сказал бы только <code>assertion failed: result.contains("Carol")</code>, а с ним мы увидим реальное значение:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+   Compiling greeter v0.1.0 (file:///projects/greeter)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.93s
+     Running unittests src/lib.rs (target/debug/deps/greeter-170b942eb5bf5e3a)
+
+running 1 test
+test tests::greeting_contains_name ... FAILED
+
+failures:
+
+---- tests::greeting_contains_name stdout ----
+
+thread 'tests::greeting_contains_name' (6021333) panicked at src/lib.rs:12:9:
+Greeting did not contain name, value was `Hello!`
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    tests::greeting_contains_name
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`</code></pre>
+
+        <h3>Ожидаем панику: should_panic и expected</h3>
+        <p>Проверять нужно не только возвращаемые значения, но и то, что ошибки обрабатываются как задумано. Например, тип <code>Guess</code> из главы 9 гарантирует, что число лежит в диапазоне от 1 до 100: при неверном значении конструктор паникует. Чтобы убедиться в этом, к тесту добавляют атрибут <code>#[should_panic]</code>: тест пройдёт, если код внутри паникует, и упадёт, если паники не будет.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub struct Guess {
+    value: i32,
+}
+
+impl Guess {
+    pub fn new(value: i32) -&gt; Guess {
+        if value &lt; 1 || value &gt; 100 {
+            panic!("Guess value must be between 1 and 100, got {value}.");
+        }
+
+        Guess { value }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic]
+    fn greater_than_100() {
+        Guess::new(200);
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+   Compiling guessing_game v0.1.0 (file:///projects/guessing_game)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.58s
+     Running unittests src/lib.rs (target/debug/deps/guessing_game-57d70c3acb738f4d)
+
+running 1 test
+test tests::greater_than_100 - should panic ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+        <p>Обратите внимание на строку <code>test tests::greater_than_100 - should panic ... ok</code>: исполнитель тестов явно помечает такой тест. Если же условие <code>value &gt; 100</code> случайно убрать и паники не случится, тест упадёт с сообщением <code>note: test did not panic as expected</code>.</p>
+
+        <p>Но у <code>should_panic</code> есть слабое место: тест пройдёт при панике <strong>по любой причине</strong>, даже не той, которую вы ждали. Например, если функция упадёт из-за опечатки в другом месте, тест всё равно засчитается. Чтобы сделать проверку точнее, указывают необязательный параметр <code>expected</code> — часть текста паники, которая обязательно должна присутствовать:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>impl Guess {
+    pub fn new(value: i32) -&gt; Guess {
+        if value &lt; 1 {
+            panic!(
+                "Guess value must be greater than or equal to 1, got {value}."
+            );
+        } else if value &gt; 100 {
+            panic!(
+                "Guess value must be less than or equal to 100, got {value}."
+            );
+        }
+
+        Guess { value }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "less than or equal to 100")]
+    fn greater_than_100() {
+        Guess::new(200);
+    }
+}</code></pre>
+
+        <p>Тест пройдёт, потому что паника при <code>value &gt; 100</code> содержит подстроку <code>less than or equal to 100</code>. Можно было указать и всё сообщение целиком, включая <code>got 200</code>, но если часть текста меняется от запуска к запуску, достаточно уникального куска. Если же перепутать ветки и при <code>200</code> взять сообщение про «greater than or equal to 1», тест упадёт и покажет, что именно не совпало:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>thread 'tests::greater_than_100' (6021675) panicked at src/lib.rs:12:13:
+Guess value must be greater than or equal to 1, got 200.
+note: panic did not contain expected string
+      panic message: "Guess value must be greater than or equal to 1, got 200."
+ expected substring: "less than or equal to 100"</code></pre>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Проверяйте причину паники</p>
+          <p>Пустой <code>#[should_panic]</code> засчитывает панику с любым сообщением и в любом месте функции. Если вы тестируете конкретную ошибочную ситуацию, почти всегда лучше добавить <code>expected = "..."</code> — иначе тест может проходить «случайно».</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Зачем в <code>#[should_panic]</code> указывают <code>expected = "..."</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Без <code>expected</code> тест проходит при панике по любой причине. С <code>expected</code> тестовая обвязка дополнительно проверяет, что текст паники содержит указанную подстроку, — так тест убеждается, что сработала именно нужная ветка кода.</p>
+          </div>
+        </details>
+
+        <h3>Тесты, возвращающие Result&lt;T, E&gt;</h3>
+        <p>До сих пор все наши тесты падали при ошибке. Но тест может быть написан и как функция, возвращающая <code>Result&lt;(), String&gt;</code>: <code>Ok(())</code> означает успех, <code>Err(...)</code> — провал. Перепишем первый тест:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn add(left: u64, right: u64) -&gt; u64 {
+    left + right
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_works() -&gt; Result&lt;(), String&gt; {
+        let result = add(2, 2);
+
+        if result == 4 {
+            Ok(())
+        } else {
+            Err(String::from("two plus two does not equal four"))
+        }
+    }
+}</code></pre>
+
+        <p>Зачем это нужно? В тесте, возвращающем <code>Result</code>, можно использовать оператор <code>?</code>: если любая операция внутри вернёт <code>Err</code>, тест сразу завершится с этим значением и будет считаться упавшим. Это удобно, когда проверяемый код сам возвращает <code>Result</code> и хочется писать тесты в том же стиле.</p>
+
+        <p>Если же нужно просто убедиться, что операция вернула <code>Ok</code> или <code>Err</code>, подойдут методы <code>is_ok()</code> и <code>is_err()</code> вместе с <code>assert!</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs (пример)"><code>#[test]
+fn parse_ok() {
+    let result: Result&lt;i32, &amp;str&gt; = Ok(42);
+    assert!(result.is_ok());
+}
+
+#[test]
+fn parse_err() {
+    let result: Result&lt;i32, &amp;str&gt; = Err("bad input");
+    assert!(result.is_err());
+}</code></pre>
+
+        <div class="callout pitfall">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🪤</span> should_panic и Result несовместимы</p>
+          <p>Нельзя сочетать <code>#[should_panic]</code> с тестом, возвращающим <code>Result&lt;T, E&gt;</code>. Если нужно проверить, что операция вернула <code>Err</code>, не применяйте к ней <code>?</code> (он «проглотит» ошибку и уронит тест не так, как вы хотите), а напишите <code>assert!(result.is_err())</code> или <code>assert!(result.is_ok())</code> для успешного случая.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему в тесте, возвращающем <code>Result</code>, нельзя проверить ожидаемую ошибку через <code>result?;</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Оператор <code>?</code> при <code>Err</code> немедленно вернёт ошибку из теста, и тест будет считаться упавшим. Чтобы убедиться, что операция <em>должна</em> вернуть <code>Err</code>, не используйте <code>?</code>, а проверьте результат явно: <code>assert!(result.is_err())</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="kak-zapuskat-testy" data-keywords="cargo test запуск тестов test runner параллельный запуск потоки --test-threads=1 --nocapture --show-output фильтрация filtered out ignored --ignored --include-ignored println! вывод тестов аргументы командной строки -- separator test-output.txt">Как запускать тесты</h2>
+
+        <p>Команда <code>cargo run</code> компилирует код и запускает полученный бинарник. Похожим образом <code>cargo test</code> компилирует код в тестовом режиме и запускает тестовый бинарник. По умолчанию этот бинарник выполняет два действия: запускает все тесты <strong>параллельно</strong> в потоках и <strong>перехватывает вывод</strong>, чтобы он не мешал читать результаты. Оба поведения можно изменить аргументами командной строки.</p>
+
+        <p>Важно различать, кому адресован аргумент. Часть опций понимает сам <code>cargo test</code>, а часть — уже собранный тестовый бинарник. Их разделяет двойное тире <code>--</code>: всё, что стоит до него, получает <code>cargo</code>, всё, что после, — тестовый бинарник.</p>
+
+        <pre data-lang="bash" data-title="справка"><code>cargo test --help        # опции cargo test
+cargo test -- --help     # опции тестового бинарника</code></pre>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">ℹ️</span> Запомните разделитель <code>--</code></p>
+          <p>Аргументы для тестового бинарника — про потоки, перехват вывода, фильтры и игнорирование — всегда пишутся после <code>--</code>. Например, <code>cargo test --test-threads=1</code> не сработает как задумано: без <code>--</code> cargo попробует разобрать флаг сам. Правильно: <code>cargo test -- --test-threads=1</code>.</p>
+        </div>
+
+        <h3>Параллельный запуск и --test-threads</h3>
+        <p>По умолчанию тесты выполняются одновременно в нескольких потоках. Это быстрее: результаты появляются раньше. Но у параллельности есть цена — тесты не должны зависеть друг от друга и от общего изменяемого состояния: файлов на диске, переменных окружения, текущего каталога.</p>
+
+        <p>Представьте, что каждый тест создаёт файл <code>test-output.txt</code>, пишет туда данные и читает их обратно, ожидая своё значение. При параллельном запуске один тест может перезаписать файл между записью и чтением другого — и второй тест упадёт, хотя код исправен. Это классическая гонка между тестами, а не ошибка в программе.</p>
+
+        <p>Решение либо сделать так, чтобы каждый тест работал со своим файлом, либо запускать тесты последовательно. Второй вариант — флаг <code>--test-threads</code> с числом потоков, переданный тестовому бинарнику:</p>
+
+        <pre data-lang="bash" data-title="терминал"><code>$ cargo test -- --test-threads=1</code></pre>
+
+        <p>Значение <code>1</code> отключает параллельность. Такой запуск медленнее, зато тесты гарантированно не мешают друг другу, даже если используют общее состояние.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Тесты не должны зависеть от порядка и общего состояния</p>
+          <p>Параллельный запуск по умолчанию — не случайность, а норма. Если тест проходит при <code>cargo test</code>, но иногда падает при добавлении нового теста, первым делом ищите общий разделяемый ресурс: один и тот же файл, переменную окружения или глобальную статическую переменную. Изоляция тестов важнее экономии секунд.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему команду <code>cargo test --test-threads=1</code> нужно писать с <code>--</code> перед флагом?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>--test-threads=1</code> — опция тестового бинарника, а не cargo. Разделитель <code>--</code> передаёт всё, что идёт после него, самому бинарнику: правильно <code>cargo test -- --test-threads=1</code>.</p>
+          </div>
+        </details>
+
+        <h3>Показ вывода: println! и --nocapture</h3>
+        <p>Если тест проходит, Rust перехватывает всё, что его код печатает в стандартный вывод. Вызов <code>println!</code> в успешном тесте не появится в терминале — вы увидите только строку <code>... ok</code>. Зато у упавшего теста весь накопленный вывод печатается в секции <code>failures</code>, рядом с причиной падения.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>fn prints_and_returns_10(a: i32) -&gt; i32 {
+    println!("I got the value {a}");
+    10
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn this_test_will_pass() {
+        let value = prints_and_returns_10(4);
+        assert_eq!(value, 10);
+    }
+
+    #[test]
+    fn this_test_will_fail() {
+        let value = prints_and_returns_10(8);
+        assert_eq!(value, 5);
+    }
+}</code></pre>
+
+        <p>При обычном запуске в выводе будет строка <code>I got the value 8</code> от упавшего теста, но <strong>не</strong> будет <code>I got the value 4</code> от успешного:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+running 2 tests
+test tests::this_test_will_fail ... FAILED
+test tests::this_test_will_pass ... ok
+
+failures:
+
+---- tests::this_test_will_fail stdout ----
+I got the value 8
+
+thread 'tests::this_test_will_fail' (6019863) panicked at src/lib.rs:19:9:
+assertion `left == right` failed
+  left: 10
+ right: 5
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+failures:
+    tests::this_test_will_fail
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+        <p>Чтобы увидеть вывод и успешных тестов, используйте флаг <code>--nocapture</code> — он отключает перехват, и <code>println!</code> печатается в терминал сразу, по мере выполнения тестов:</p>
+
+        <pre data-lang="bash" data-title="терминал"><code>$ cargo test -- --nocapture</code></pre>
+
+        <p>Есть и более аккуратный вариант — <code>--show-output</code>: он показывает вывод только успешных тестов, но собирает его в отдельную секцию <code>successes</code>, не смешивая с ходом выполнения:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test -- --show-output
+...
+running 2 tests
+test tests::this_test_will_fail ... FAILED
+test tests::this_test_will_pass ... ok
+
+successes:
+
+---- tests::this_test_will_pass stdout ----
+I got the value 4
+
+successes:
+    tests::this_test_will_pass
+
+failures:
+
+---- tests::this_test_will_fail stdout ----
+I got the value 8
+...
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+        <h3>Запуск части тестов по имени</h3>
+        <p>Иногда весь набор тестов гонять долго, а проверить нужно только ту часть, над которой вы сейчас работаете. <code>cargo test</code> принимает аргумент-фильтр: запускаются только тесты, в имени которых встречается указанная строка. Допустим, у нас три теста функции <code>add_two</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn add_two(a: u64) -&gt; u64 {
+    a + 2
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn add_two_and_two() {
+        let result = add_two(2);
+        assert_eq!(result, 4);
+    }
+
+    #[test]
+    fn add_three_and_two() {
+        let result = add_two(3);
+        assert_eq!(result, 5);
+    }
+
+    #[test]
+    fn one_hundred() {
+        let result = add_two(100);
+        assert_eq!(result, 102);
+    }
+}</code></pre>
+
+        <p>Если передать точное имя <code>one_hundred</code>, запустится только этот тест, а остальные два будут отфильтрованы:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test one_hundred
+running 1 test
+test tests::one_hundred ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s</code></pre>
+
+        <p>А если передать часть имени <code>add</code>, запустятся оба теста, в названии которых есть эта подстрока:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test add
+running 2 tests
+test tests::add_three_and_two ... ok
+test tests::add_two_and_two ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s</code></pre>
+
+        <p>Указать два разных фильтра через пробел нельзя — cargo возьмёт только первый. Зато можно фильтровать по имени модуля: полное имя теста включает все модули пути, поэтому <code>cargo test tests::</code> запустит всё, что лежит в модуле <code>tests</code>.</p>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Имя теста — часть фильтра</p>
+          <p>Фильтр ищет подстроку в полном имени теста, включая модули. Осмысленные имена вроде <code>add_two_and_two</code> или <code>larger_can_hold_smaller</code> помогают не только читать вывод, но и быстро запускать нужную группу: <code>cargo test hold</code> или <code>cargo test add</code>.</p>
+        </div>
+
+        <h3>Игнорирование тестов: #[ignore]</h3>
+        <p>Некоторые тесты выполняются очень долго. Чтобы не ждать их при каждом <code>cargo test</code>, тест помечают атрибутом <code>#[ignore]</code> сразу после <code>#[test]</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn add(left: u64, right: u64) -&gt; u64 {
+    left + right
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_works() {
+        let result = add(2, 2);
+        assert_eq!(result, 4);
+    }
+
+    #[test]
+    #[ignore]
+    fn expensive_test() {
+        // долгий тест, который выполняется около часа
+    }
+}</code></pre>
+
+        <p>При обычном запуске <code>expensive_test</code> не выполняется, а в выводе помечается как <code>ignored</code>:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+running 2 tests
+test tests::expensive_test ... ignored
+test tests::it_works ... ok
+
+test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+        <p>Когда приходит время проверить и долгие тесты, запускают только игнорируемые через <code>--ignored</code>:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test -- --ignored
+running 1 test
+test tests::expensive_test ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s</code></pre>
+
+        <p>А если нужно запустить вообще все тесты, включая игнорируемые, есть флаг <code>--include-ignored</code>: <code>cargo test -- --include-ignored</code>.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Команда</th><th>Что делает</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>cargo test</code></td><td>Запускает все тесты параллельно, вывод перехватывает</td></tr>
+              <tr><td><code>cargo test one_hundred</code></td><td>Запускает тесты, чьё имя содержит <code>one_hundred</code></td></tr>
+              <tr><td><code>cargo test add</code></td><td>Запускает все тесты с <code>add</code> в имени</td></tr>
+              <tr><td><code>cargo test -- --test-threads=1</code></td><td>Запускает тесты последовательно, в одном потоке</td></tr>
+              <tr><td><code>cargo test -- --nocapture</code></td><td>Не перехватывает стандартный вывод тестов</td></tr>
+              <tr><td><code>cargo test -- --show-output</code></td><td>Показывает вывод и успешных тестов (в секции <code>successes</code>)</td></tr>
+              <tr><td><code>cargo test -- --ignored</code></td><td>Запускает только тесты с <code>#[ignore]</code></td></tr>
+              <tr><td><code>cargo test -- --include-ignored</code></td><td>Запускает все тесты, включая игнорируемые</td></tr>
+              <tr><td><code>cargo test --test integration_test</code></td><td>Запускает только файл <code>tests/integration_test.rs</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему <code>println!</code> из успешно прошедшего теста не виден при обычном <code>cargo test</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Тестовая обвязка по умолчанию перехватывает стандартный вывод. Вывод упавших тестов печатается в секции <code>failures</code>, а вывод успешных скрывается. Чтобы увидеть его, используйте <code>--nocapture</code> (вывод сразу) или <code>--show-output</code> (вывод успешных тестов отдельной секцией).</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Как запустить только тесты, помеченные <code>#[ignore]</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>cargo test -- --ignored</code>. А чтобы запустить вообще все тесты, включая игнорируемые, — <code>cargo test -- --include-ignored</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="organizaciya-testov" data-keywords="организация тестов модульные тесты unit tests интеграционные тесты integration tests cfg(test) mod tests use super tests directory common mod.rs adder приватные функции internal_adder бинарный крейт lib.rs main.rs --test">Организация тестов</h2>
+
+        <p>В сообществе Rust принято делить тесты на два вида. <strong>Модульные тесты</strong> (unit tests) небольшие и проверяют один модуль в изоляции; они могут обращаться к приватным функциям и деталям реализации. <strong>Интеграционные тесты</strong> (integration tests) находятся полностью снаружи вашей библиотеки и используют её так же, как это делал бы любой другой крейт, — только через публичный API. Полезно писать оба вида: первые помогают точно локализовать поломку, вторые — убедиться, что части библиотеки работают вместе.</p>
+
+        <h3>Модульные тесты и #[cfg(test)]</h3>
+        <p>Модульные тесты кладут в те же файлы <code>src</code>, что и проверяемый код. По соглашению в каждом файле создают модуль <code>tests</code> и помечают его атрибутом <code>#[cfg(test)]</code>. Вы уже видели этот шаблон в проекте <code>adder</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn add(left: u64, right: u64) -&gt; u64 {
+    left + right
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_works() {
+        let result = add(2, 2);
+        assert_eq!(result, 4);
+    }
+}</code></pre>
+
+        <p>Что делает <code>#[cfg(test)]</code>? <code>cfg</code> — сокращение от <em>configuration</em> (конфигурация). Атрибут говорит Rust: включить следующий за ним элемент только при определённой конфигурации сборки. В данном случае конфигурация — <code>test</code>, её выставляет <code>cargo test</code>. Поэтому при обычной сборке <code>cargo build</code> модуль <code>tests</code> вообще не компилируется: это экономит время и не раздувает итоговый бинарник. Внутри модуля не компилируются и вспомогательные функции, если они там есть, — не только сами тесты.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: unit tests и integration tests</p>
+          <p><strong>Модульный тест</strong> (unit test) проверяет небольшую единицу кода — функцию или модуль — в изоляции, обычно в том же файле, что и код, внутри <code>#[cfg(test)] mod tests</code>. <strong>Интеграционный тест</strong> (integration test) проверяет библиотеку снаружи, через её публичный API, и лежит в отдельной папке <code>tests/</code>.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Что произойдёт с модулем <code>tests</code> при <code>cargo build</code>, если он помечен <code>#[cfg(test)]</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Он не будет компилироваться и не попадёт в собранный артефакт. Атрибут <code>#[cfg(test)]</code> включает код только в тестовой конфигурации, то есть при <code>cargo test</code>. Это ускоряет обычную сборку и уменьшает размер бинарника.</p>
+          </div>
+        </details>
+
+        <h3>Тестирование приватных функций</h3>
+        <p>В других языках приватные функции иногда невозможно вызвать из тестов. В Rust это не проблема: модуль <code>tests</code> — обычный дочерний модуль, а дочерние модули видят элементы своих предков, включая приватные. Достаточно, как и раньше, написать <code>use super::*;</code>.</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn add_two(a: u64) -&gt; u64 {
+    internal_adder(a, 2)
+}
+
+fn internal_adder(left: u64, right: u64) -&gt; u64 {
+    left + right
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn internal() {
+        let result = internal_adder(2, 2);
+        assert_eq!(result, 4);
+    }
+}</code></pre>
+
+        <p>Функция <code>internal_adder</code> не помечена <code>pub</code>, но тест <code>internal</code> спокойно её вызывает. <code>use super::*;</code> втягивает в модуль <code>tests</code> всё, что объявлено в родительском модуле, — и публичное, и приватное. Стоит ли тестировать приватные функции напрямую — вопрос вкуса и подхода; Rust вам в этом не мешает, но и не заставляет.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">ℹ️</span> Почему <code>use super::*;</code> работает</p>
+          <p><code>tests</code> — внутренний (дочерний) модуль по отношению к модулю с кодом. В Rust дочерние модули могут обращаться к приватным элементам родителя. <code>super</code> означает «родительский модуль», а <code>*</code> импортирует все его элементы, так что тестам доступны и <code>add</code>, и приватная <code>internal_adder</code>.</p>
+        </div>
+
+        <h3>Интеграционные тесты в папке tests</h3>
+        <p>Интеграционные тесты живут в отдельной папке <code>tests</code> на верхнем уровне проекта, рядом с <code>src</code>. Cargo знает про эту папку и компилирует каждый лежащий в ней файл <code>.rs</code> как <strong>отдельный крейт</strong>. Поэтому интеграционный тест может использовать только публичный API вашей библиотеки.</p>
+
+        <pre data-lang="text" data-title="структура проекта"><code>adder
+├── Cargo.lock
+├── Cargo.toml
+├── src
+│   └── lib.rs
+└── tests
+    └── integration_test.rs</code></pre>
+
+        <p>Создадим файл <code>tests/integration_test.rs</code>:</p>
+
+        <pre data-lang="rust" data-title="tests/integration_test.rs"><code>use adder::add_two;
+
+#[test]
+fn it_adds_two() {
+    let result = add_two(2);
+    assert_eq!(result, 4);
+}</code></pre>
+
+        <p>Обратите внимание на две вещи. Во-первых, в начале стоит <code>use adder::add_two;</code>: каждый файл в <code>tests</code> — отдельный крейт, поэтому библиотеку нужно подключить явно. В модульных тестах этого не требовалось, потому что они жили внутри того же крейта. Во-вторых, здесь нет <code>#[cfg(test)]</code>: Cargo и так компилирует папку <code>tests</code> только при запуске <code>cargo test</code>.</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+   Compiling adder v0.1.0 (file:///projects/adder)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.31s
+     Running unittests src/lib.rs (target/debug/deps/adder-1082c4b063a8fbe6)
+
+running 1 test
+test tests::internal ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/integration_test.rs (target/debug/deps/integration_test-1082c4b063a8fbe6)
+
+running 1 test
+test it_adds_two ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests adder
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+        <p>В выводе теперь три секции: модульные тесты (<code>Running unittests src/lib.rs</code>), интеграционный тест (<code>Running tests/integration_test.rs</code>) и doc-tests. Если тест в одной из секций падает, следующие секции не запускаются: например, при упавшем модульном тесте до интеграционных и doc-тестов дело не дойдёт.</p>
+
+        <p>Запустить конкретный интеграционный файл целиком можно флагом <code>--test</code> с именем файла без расширения:</p>
+
+        <pre data-lang="bash" data-title="терминал"><code>$ cargo test --test integration_test</code></pre>
+
+        <p>Эта команда выполнит только тесты из <code>tests/integration_test.rs</code>. А фильтр по имени функции работает и здесь: <code>cargo test it_adds_two</code> найдёт тест и в интеграционном файле.</p>
+
+        <details class="quiz">
+          <summary>Почему интеграционный тест не может вызвать приватную функцию <code>internal_adder</code> из <code>src/lib.rs</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Потому что каждый файл в <code>tests/</code> компилируется как отдельный крейт, внешний по отношению к вашей библиотеке. Внешний код видит только публичный API, то есть элементы с <code>pub</code>. Приватные функции доступны только модульным тестам внутри того же крейта.</p>
+          </div>
+        </details>
+
+        <h3>Общий код для интеграционных тестов: tests/common/mod.rs</h3>
+        <p>Когда интеграционных файлов становится несколько, в них появляется повторяющийся код настройки: создание тестовых данных, подключение к временной базе и т. п. Хочется вынести его в общий модуль. Но если просто создать <code>tests/common.rs</code> с функцией <code>setup</code>, Cargo решит, что это ещё один интеграционный тест, и скомпилирует его как отдельный крейт:</p>
+
+        <pre data-lang="rust" data-title="tests/common.rs — так делать не стоит"><code>pub fn setup() {
+    // общая настройка для тестов библиотеки
+}</code></pre>
+
+        <p>В выводе появится лишняя секция, хотя тестов в файле нет и <code>setup</code> никто не вызывает:</p>
+
+        <pre data-lang="console" data-title="фрагмент вывода"><code>     Running tests/common.rs (target/debug/deps/common-92948b65e88960b4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s</code></pre>
+
+        <p>Чтобы Cargo не считал файл отдельным тестом, общий модуль кладут в подпапку: <code>tests/common/mod.rs</code>. Файлы во вложенных каталогах <code>tests</code> не компилируются как самостоятельные тестовые крейты и не получают отдельных секций в выводе.</p>
+
+        <pre data-lang="text" data-title="структура проекта"><code>adder
+├── Cargo.lock
+├── Cargo.toml
+├── src
+│   └── lib.rs
+└── tests
+    ├── common
+    │   └── mod.rs
+    └── integration_test.rs</code></pre>
+
+        <p>Теперь общий модуль можно подключить из любого интеграционного файла через <code>mod common;</code> и вызвать <code>common::setup()</code>:</p>
+
+        <pre data-lang="rust" data-title="tests/integration_test.rs"><code>use adder::add_two;
+
+mod common;
+
+#[test]
+fn it_adds_two() {
+    common::setup();
+
+    let result = add_two(2);
+    assert_eq!(result, 4);
+}</code></pre>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Не <code>tests/common.rs</code>, а <code>tests/common/mod.rs</code></p>
+          <p>Любой <code>.rs</code>-файл, лежащий прямо в <code>tests/</code>, для Cargo — отдельный интеграционный тест. Если положить туда общий код в <code>common.rs</code>, он попадёт в вывод как крейт с <code>running 0 tests</code>. Подпапка <code>common/mod.rs</code> решает проблему: вложенные файлы не считаются отдельными тестами.</p>
+        </div>
+
+        <h3>Интеграционные тесты и бинарные крейты</h3>
+        <p>Всё описанное работает, если у проекта есть библиотечный крейт, то есть <code>src/lib.rs</code>. А если проект — это только бинарный крейт с <code>src/main.rs</code>? Тогда интеграционные тесты в <code>tests/</code> не смогут импортировать функции из <code>main.rs</code>: бинарные крейты не предоставляют API для других крейтов, их запускают сами по себе.</p>
+
+        <p>Поэтому в Rust-проектах с бинарником часто делают так: основная логика живёт в <code>src/lib.rs</code>, а <code>src/main.rs</code> остаётся тонкой обёрткой, которая вызывает библиотечные функции. Тогда интеграционные тесты могут подключить библиотеку через <code>use</code> и проверить всю важную функциональность, а тонкий <code>main.rs</code> отдельно тестировать не нужно.</p>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Логика — в библиотеку, <code>main.rs</code> — тонкий</p>
+          <p>Если вы пишете консольную утилиту и хотите покрыть её интеграционными тестами, вынесите разбор аргументов и работу с файлами в <code>src/lib.rs</code>. Это пригодится уже в следующей главе, где мы будем собирать мини-grep.</p>
+        </div>
+
+        <h3>Модульные против интеграционных</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Критерий</th><th>Модульные (unit tests)</th><th>Интеграционные (integration tests)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Где лежат</td><td>В файлах <code>src/</code>, в <code>mod tests</code></td><td>В папке <code>tests/</code>, отдельными файлами</td></tr>
+              <tr><td>Что проверяют</td><td>Отдельные функции и модули в изоляции</td><td>Совместную работу частей через публичный API</td></tr>
+              <tr><td>Доступ к приватному</td><td>Да, через <code>use super::*;</code></td><td>Нет, только <code>pub</code>-элементы</td></tr>
+              <tr><td>Отдельный крейт</td><td>Нет, живут внутри крейта библиотеки</td><td>Да, каждый файл — свой крейт</td></tr>
+              <tr><td>Нужен <code>#[cfg(test)]</code></td><td>Да, для модуля <code>tests</code></td><td>Нет: папка <code>tests</code> компилируется только при <code>cargo test</code></td></tr>
+              <tr><td>Как запустить</td><td><code>cargo test</code> или фильтр по имени</td><td><code>cargo test</code>, <code>cargo test --test имя_файла</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему общий код интеграционных тестов кладут в <code>tests/common/mod.rs</code>, а не в <code>tests/common.rs</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Cargo компилирует каждый <code>.rs</code>-файл прямо в <code>tests/</code> как отдельный интеграционный крейт. <code>tests/common.rs</code> попал бы в вывод как тестовый крейт с <code>running 0 tests</code>. Файлы в подкаталогах, например <code>tests/common/mod.rs</code>, отдельными тестами не считаются, поэтому такой модуль можно спокойно подключать через <code>mod common;</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li>Тест — функция с атрибутом <code>#[test]</code>. <code>cargo test</code> собирает тестовый бинарник и запускает все такие функции; упавшая паника означает проваленный тест.</li>
+            <li><code>assert!(expr)</code> проверяет условие, <code>assert_eq!</code> и <code>assert_ne!</code> сравнивают два значения и печатают оба при ошибке. Для своих типов нужны <code>#[derive(PartialEq, Debug)]</code>.</li>
+            <li>Своё сообщение добавляется последним аргументом в стиле <code>format!</code>: <code>assert!(result.contains("Carol"), "got {result}")</code>.</li>
+            <li><code>#[should_panic(expected = "...")]</code> проверяет панику и её текст. Тест может возвращать <code>Result&lt;(), E&gt;</code> и использовать <code>?</code>, но не вместе с <code>should_panic</code>; для проверки ошибки — <code>assert!(result.is_err())</code>.</li>
+            <li><code>cargo test</code> запускает тесты параллельно и перехватывает вывод. Флаги после <code>--</code>: <code>--test-threads=1</code> — последовательно, <code>--nocapture</code> / <code>--show-output</code> — показать <code>println!</code>, <code>--ignored</code> — только игнорируемые, <code>--include-ignored</code> — все.</li>
+            <li>Фильтр по имени — часть имени теста или модуля: <code>cargo test add</code>, <code>cargo test tests::</code>. Атрибут <code>#[ignore]</code> исключает долгий тест из обычного запуска.</li>
+            <li>Модульные тесты — <code>#[cfg(test)] mod tests</code> в <code>src/</code>, видят приватные функции. Интеграционные — в <code>tests/</code>, каждый файл отдельный крейт и использует только публичный API; общий код — в <code>tests/common/mod.rs</code>.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Теперь вы умеете проверять, что код делает то, что нужно. В следующей главе — <strong>«Проект: консольная утилита»</strong>: соберём мини-grep, который ищет строку в файлах. Разберём аргументы командной строки, чтение файлов, обработку ошибок, переменные окружения и напишем тесты для библиотечной части утилиты.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch11-00-testing.html" target="_blank" rel="noopener">The Rust Programming Language, глава 11</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 10. Обобщённые типы, трейты и времена жизни — Rust понятно</title>
+  <meta name="description" content="Обобщённые типы (generics), трейты и трейт-баунды, а также времена жизни (lifetimes): синтаксис, правила и примеры.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="10-generics">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 10</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 10 <span class="dot"></span> 3-е издание <span class="dot"></span> ~34 мин</div>
+          <h1>Обобщённые типы, трейты и времена жизни</h1>
+          <p class="lead">Вы уже пользовались <code>Option&lt;T&gt;</code> и <code>Result&lt;T, E&gt;</code>, но, возможно, не задумывались, как они устроены. За ними стоят три мощных механизма: <strong>обобщённые типы</strong> (generics) избавляют от дублирования кода для разных типов, <strong>трейты</strong> (traits) описывают общее поведение, а <strong>времена жизни</strong> (lifetimes) следят, чтобы ссылки всегда были действительными. Всё это проверяется на этапе компиляции и не замедляет программу.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 34 мин чтения</span>
+            <span class="chip">Уровень: новичок</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><strong>Обобщение</strong> — параметр типа в угловых скобках: <code>fn largest&lt;T&gt;(list: &amp;[T]) -&gt; &amp;T</code>, <code>struct Point&lt;T&gt;</code>, <code>enum Option&lt;T&gt;</code>, <code>impl&lt;T&gt; Point&lt;T&gt;</code>. Один код работает с разными типами.</li>
+            <li>Мономорфизация: компилятор подставляет конкретные типы и создаёт отдельные версии кода. За гибкость обобщений не платят скоростью.</li>
+            <li><strong>Трейт</strong> — набор методов, которые тип обязуется реализовать: <code>trait Summary { fn summarize(&amp;self) -&gt; String; }</code>, затем <code>impl Summary for NewsArticle { ... }</code>.</li>
+            <li>Трейт можно реализовать для типа, только если трейт или тип (или оба) объявлены в вашем крейте (правило когерентности / orphan rule).</li>
+            <li>Ограничения на обобщённые типы задают через <code>impl Trait</code> (<code>item: &amp;impl Summary</code>), трейт-баунды (<code>T: Summary</code>, <code>T: Summary + Display</code>) и <code>where</code>. Трейты бывают с реализацией по умолчанию.</li>
+            <li><strong>Времена жизни</strong> <code>'a</code> не меняют время жизни ссылок — они описывают связи между ними. <code>fn longest&lt;'a&gt;(x: &amp;'a str, y: &amp;'a str) -&gt; &amp;'a str</code>. Компилятор проверяет, что возвращаемая ссылка не переживёт данные.</li>
+            <li>Большинство аннотаций выводится по трём <strong>правилам элизии</strong>. Особое время жизни <code>'static</code> — «на всю программу», у строковых литералов оно есть по умолчанию.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="obobshennye-tipy" data-keywords="обобщённые типы generics generic type parameter параметр типа largest T PartialOrd E0369 struct Point Point&lt;T&gt; Point&lt;T, U&gt; E0308 Option Result impl&lt;T&gt; методы mixup мономорфизация monomorphization производительность">Обобщённые типы</h2>
+
+        <p>Обобщённый тип — это «параметр» не для значения, а для типа. Один раз описали функцию или структуру с буквой <code>T</code>, а использовать её можно с <code>i32</code>, <code>char</code>, <code>String</code> — с чем угодно.</p>
+
+        <h3>Обобщения в функциях</h3>
+        <p>Две функции ниже находят максимум в срезе, и отличаются только типом. Тело у них одинаковое:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn largest_i32(list: &amp;[i32]) -&gt; &amp;i32 {
+    let mut largest = &amp;list[0];
+
+    for item in list {
+        if item &gt; largest {
+            largest = item;
+        }
+    }
+
+    largest
+}
+
+fn largest_char(list: &amp;[char]) -&gt; &amp;char {
+    let mut largest = &amp;list[0];
+
+    for item in list {
+        if item &gt; largest {
+            largest = item;
+        }
+    }
+
+    largest
+}</code></pre>
+
+        <p>Объединим их, назвав тип параметром <code>T</code> (от англ. <em>type</em>; по соглашению имена типов пишут в UpperCamelCase и часто одной буквой):</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn largest&lt;T&gt;(list: &amp;[T]) -&gt; &amp;T {
+    let mut largest = &amp;list[0];
+
+    for item in list {
+        if item &gt; largest {
+            largest = item;
+        }
+    }
+
+    largest
+}</code></pre>
+
+        <p>Читается так: «функция <code>largest</code> обобщена по типу <code>T</code>; она принимает срез значений типа <code>T</code> и возвращает ссылку на значение того же типа <code>T</code>». Однако в таком виде код не скомпилируется:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0369]: binary operation `&gt;` cannot be applied to type `&amp;T`
+ --&gt; src/main.rs:5:17
+  |
+5 |         if item &gt; largest {
+  |            ---- ^ ------- &amp;T
+  |            |
+  |            &amp;T
+  |
+help: consider restricting type parameter `T` with trait `PartialOrd`
+  |
+1 | fn largest&lt;T: std::cmp::PartialOrd&gt;(list: &amp;[T]) -&gt; &amp;T {
+  |             ++++++++++++++++++++++</code></pre>
+
+        <p>Функция не может сравнивать значения <code>T</code> через <code>&gt;</code>, потому что не для всякого типа это возможно. Нужно ограничить <code>T</code> типами, которые умеют сравниваться, — трейтом <code>PartialOrd</code>. Тогда сигнатура станет такой:</p>
+
+        <pre data-lang="rust" data-title="исправленная сигнатура"><code>fn largest&lt;T: PartialOrd&gt;(list: &amp;[T]) -&gt; &amp;T {</code></pre>
+
+        <p>Трейты подробно разбираются ниже, в этой же главе. Пока запомните: <code>: PartialOrd</code> — <strong>ограничение трейта</strong> (trait bound): «<code>T</code> может быть любым типом, который реализует <code>PartialOrd</code>». Для <code>i32</code> и <code>char</code> это так, поэтому вызовы с обоими типами работают.</p>
+
+        <h3>Обобщения в структурах</h3>
+        <p>Параметр типа можно указать в полях структуры:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Point&lt;T&gt; {
+    x: T,
+    y: T,
+}
+
+fn main() {
+    let integer = Point { x: 5, y: 10 };
+    let float = Point { x: 1.0, y: 4.0 };
+}</code></pre>
+
+        <p>Здесь <code>x</code> и <code>y</code> имеют <strong>один и тот же</strong> тип <code>T</code>. Если попытаться смешать:</p>
+
+        <pre data-lang="rust" data-title="не скомпилируется"><code>struct Point&lt;T&gt; {
+    x: T,
+    y: T,
+}
+
+fn main() {
+    let wont_work = Point { x: 5, y: 4.0 };
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0308]: mismatched types
+ --&gt; src/main.rs:7:38
+  |
+7 |     let wont_work = Point { x: 5, y: 4.0 };
+  |                                      ^^^ expected integer, found floating-point number</code></pre>
+
+        <p>Чтобы <code>x</code> и <code>y</code> могли быть разных типов, объявляют два параметра:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Point&lt;T, U&gt; {
+    x: T,
+    y: U,
+}
+
+fn main() {
+    let both_integer = Point { x: 5, y: 10 };
+    let both_float = Point { x: 1.0, y: 4.0 };
+    let integer_and_float = Point { x: 5, y: 4.0 };
+}</code></pre>
+
+        <p>Параметров может быть сколько угодно, но если их больше пары, сигнатура становится нечитаемой. Это сигнал разбить код на части поменьше.</p>
+
+        <h3>Обобщения в перечислениях</h3>
+        <p>Знакомые <code>Option&lt;T&gt;</code> и <code>Result&lt;T, E&gt;</code> — как раз обобщённые перечисления:</p>
+
+        <pre data-lang="rust" data-title="определения в стандартной библиотеке"><code>enum Option&lt;T&gt; {
+    Some(T),
+    None,
+}
+
+enum Result&lt;T, E&gt; {
+    Ok(T),
+    Err(E),
+}</code></pre>
+
+        <p><code>Option&lt;T&gt;</code> выражает идею «значение есть или его нет» для любого типа. <code>Result&lt;T, E&gt;</code> — «успех со значением <code>T</code> или ошибка типа <code>E</code>». В коде из главы 9 при открытии файла <code>T</code> стал <code>std::fs::File</code>, а <code>E</code> — <code>std::io::Error</code>.</p>
+
+        <h3>Обобщения в методах</h3>
+        <p>Методы для обобщённой структуры пишут в блоке <code>impl&lt;T&gt;</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Point&lt;T&gt; {
+    x: T,
+    y: T,
+}
+
+impl&lt;T&gt; Point&lt;T&gt; {
+    fn x(&amp;self) -&gt; &amp;T {
+        &amp;self.x
+    }
+}
+
+fn main() {
+    let p = Point { x: 5, y: 10 };
+    println!("p.x = {}", p.x());
+}</code></pre>
+
+        <p><code>T</code> после <code>impl</code> обязателен: без него Rust решил бы, что в <code>Point</code> указан конкретный тип с именем <code>T</code>, а не параметр. Метод <code>x</code> будет доступен у всех экземпляров <code>Point&lt;T&gt;</code>.</p>
+
+        <p>Можно ограничить методы конкретным типом. Например, методы, которым нужна арифметика с плавающей точкой, — только для <code>Point&lt;f32&gt;</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Point&lt;T&gt; {
+    x: T,
+    y: T,
+}
+
+impl&lt;T&gt; Point&lt;T&gt; {
+    fn x(&amp;self) -&gt; &amp;T {
+        &amp;self.x
+    }
+}
+
+impl Point&lt;f32&gt; {
+    fn distance_from_origin(&amp;self) -&gt; f32 {
+        (self.x.powi(2) + self.y.powi(2)).sqrt()
+    }
+}</code></pre>
+
+        <p>Метод <code>distance_from_origin</code> есть только у <code>Point&lt;f32&gt;</code>. У <code>Point&lt;i32&gt;</code> его нет.</p>
+
+        <p>Параметры типа у метода не обязаны совпадать с параметрами структуры. В примере ниже <code>mixup</code> собирает новый <code>Point</code> из <code>x</code> первого и <code>y</code> второго:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Point&lt;X1, Y1&gt; {
+    x: X1,
+    y: Y1,
+}
+
+impl&lt;X1, Y1&gt; Point&lt;X1, Y1&gt; {
+    fn mixup&lt;X2, Y2&gt;(self, other: Point&lt;X2, Y2&gt;) -&gt; Point&lt;X1, Y2&gt; {
+        Point {
+            x: self.x,
+            y: other.y,
+        }
+    }
+}
+
+fn main() {
+    let p1 = Point { x: 5, y: 10.4 };
+    let p2 = Point { x: "Hello", y: 'c' };
+
+    let p3 = p1.mixup(p2);
+
+    println!("p3.x = {}, p3.y = {}", p3.x, p3.y); // p3.x = 5, p3.y = c
+}</code></pre>
+
+        <p><code>X1</code> и <code>Y1</code> объявлены после <code>impl</code>, потому что относятся к структуре. <code>X2</code> и <code>Y2</code> объявлены после <code>fn mixup</code>, потому что нужны только этому методу.</p>
+
+        <h3>Обобщения и производительность</h3>
+        <p>Платить ли за обобщения скоростью? Нет. Rust выполняет <strong>мономорфизацию</strong> (monomorphization): на этапе компиляции смотрит, с какими конкретными типами вызывается обобщённый код, и создаёт отдельные версии для каждого типа.</p>
+
+        <pre data-lang="rust" data-title="пример"><code>let integer = Some(5);
+let float = Some(5.0);</code></pre>
+
+        <p>Для этих строк компилятор как бы превращает <code>Option&lt;T&gt;</code> в два конкретных перечисления:</p>
+
+        <pre data-lang="rust" data-title="результат мономорфизации"><code>enum Option_i32 {
+    Some(i32),
+    None,
+}
+
+enum Option_f64 {
+    Some(f64),
+    None,
+}
+
+fn main() {
+    let integer = Option_i32::Some(5);
+    let float = Option_f64::Some(5.0);
+}</code></pre>
+
+        <p>Обобщённый код исчезает, остаются специализированные версии — такие же быстрые, как если бы вы написали их вручную. Дублирование исходников берёт на себя компилятор.</p>
+
+        <details class="quiz">
+          <summary>Почему <code>fn largest&lt;T&gt;(list: &amp;[T]) -&gt; &amp;T</code> с телом, использующим <code>&gt;</code>, не компилируется?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Не для всякого типа <code>T</code> определена операция сравнения. Компилятор выдаёт <code>E0369</code> и предлагает ограничить <code>T</code> трейтом <code>PartialOrd</code>: <code>fn largest&lt;T: PartialOrd&gt;(...)</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Чем <code>Point&lt;T&gt;</code> отличается от <code>Point&lt;T, U&gt;</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>В <code>Point&lt;T&gt;</code> поля <code>x</code> и <code>y</code> обязаны иметь один и тот же тип <code>T</code>; иначе <code>E0308</code>. В <code>Point&lt;T, U&gt;</code> <code>x</code> имеет тип <code>T</code>, а <code>y</code> — <code>U</code>, поэтому типы могут различаться.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Зачем писать <code>impl&lt;T&gt; Point&lt;T&gt;</code>, а не <code>impl Point&lt;T&gt;</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Нужно объявить <code>T</code> как обобщённый параметр. Без <code>&lt;T&gt;</code> после <code>impl</code> компилятор счёл бы <code>T</code> конкретным именем типа, и код не скомпилировался бы.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Как объявить метод только для <code>Point&lt;f32&gt;</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Написать отдельный блок <code>impl Point&lt;f32&gt; { fn ... }</code> без параметра <code>T</code>. Тогда метод будет доступен только у экземпляров с типом координат <code>f32</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что такое мономорфизация и почему обобщения не тормозят программу?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Компилятор создаёт отдельную версию обобщённого кода для каждого конкретного типа, с которым его используют. Во время выполнения работают уже специализированные функции и типы, поэтому накладных расходов на «обобщённость» нет.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="trejty" data-keywords="трейт trait traits Summary summarize NewsArticle SocialPost impl for реализация трейта когерентность coherence orphan rule правило сироты default реализация по умолчанию impl Trait trait bound баунд where + несколько трейтов возврат impl Trait blanket implementation ToString Display PartialOrd Pair E0117 E0277">Трейты</h2>
+
+        <p><strong>Трейт</strong> (trait) описывает поведение, которое тип может разделять с другими типами. Если типы умеют делать одно и то же — например, у обоих есть метод <code>summarize()</code>, — это общее поведение можно записать в трейте. Трейты похожи на интерфейсы в других языках, хотя и отличаются в деталях.</p>
+
+        <h3>Определение трейта</h3>
+        <p>Есть два типа с текстом: <code>NewsArticle</code> (статья) и <code>SocialPost</code> (пост в соцсети). Оба должны уметь выдавать краткое описание — метод <code>summarize</code>. Опишем это трейтом:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub trait Summary {
+    fn summarize(&amp;self) -&gt; String;
+}</code></pre>
+
+        <p>Ключевое слово <code>trait</code>, затем имя. Внутри — сигнатура метода с точкой с запятой вместо тела: реализация обязана будет предоставить своё поведение. <code>pub</code> нужен, чтобы трейтом могли пользоваться другие крейты.</p>
+
+        <h3>Реализация трейта для типа</h3>
+        <p>Реализация записывается как <code>impl ИмяТрейта for ИмяТипа</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub trait Summary {
+    fn summarize(&amp;self) -&gt; String;
+}
+
+pub struct NewsArticle {
+    pub headline: String,
+    pub location: String,
+    pub author: String,
+    pub content: String,
+}
+
+impl Summary for NewsArticle {
+    fn summarize(&amp;self) -&gt; String {
+        format!("{}, by {} ({})", self.headline, self.author, self.location)
+    }
+}
+
+pub struct SocialPost {
+    pub username: String,
+    pub content: String,
+    pub reply: bool,
+    pub repost: bool,
+}
+
+impl Summary for SocialPost {
+    fn summarize(&amp;self) -&gt; String {
+        format!("{}: {}", self.username, self.content)
+    }
+}</code></pre>
+
+        <p>Внутри <code>impl</code> сигнатуры повторяются, но вместо <code>;</code> идёт тело в фигурных скобках. Методы трейта вызываются как обычные — с той лишь оговоркой, что трейт должен быть в области видимости:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use aggregator::{SocialPost, Summary};
+
+fn main() {
+    let post = SocialPost {
+        username: String::from("horse_ebooks"),
+        content: String::from("of course, as you probably already know, people"),
+        reply: false,
+        repost: false,
+    };
+
+    println!("1 new post: {}", post.summarize());
+}</code></pre>
+
+        <h3>Правило сироты (coherence)</h3>
+        <p>Реализовать трейт для типа можно, только если <strong>трейт или тип (или оба) объявлены в вашем крейте</strong>. Например, в крейте <code>aggregator</code> можно реализовать стандартный трейт <code>Display</code> для своей структуры <code>SocialPost</code> (тип локальный) и свой трейт <code>Summary</code> для <code>Vec&lt;T&gt;</code> (трейт локальный).</p>
+
+        <p>А вот реализовать <code>Display</code> для <code>Vec&lt;T&gt;</code> нельзя: и трейт, и тип — из стандартной библиотеки. Это правило называют <strong>когерентностью</strong> (coherence), а конкретнее — <strong>правилом сироты</strong> (orphan rule). Оно гарантирует, что два крейта не сделают две разные реализации одного и того же трейта для одного типа, иначе компилятор не знал бы, какую выбрать.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: когерентность и правило сироты</p>
+          <p>Трейт <code>T</code> можно реализовать для типа <code>X</code>, если <code>T</code> или <code>X</code> локальны для вашего крейта. Нельзя реализовать чужой трейт для чужого типа. Это защищает от конфликтующих реализаций.</p>
+        </div>
+
+        <h3>Реализация по умолчанию</h3>
+        <p>Трейт может дать методу тело по умолчанию. Тогда реализующий тип может ничего не писать:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub trait Summary {
+    fn summarize(&amp;self) -&gt; String {
+        String::from("(Read more...)")
+    }
+}
+
+pub struct NewsArticle {
+    pub headline: String,
+    pub location: String,
+    pub author: String,
+    pub content: String,
+}
+
+impl Summary for NewsArticle {}
+
+pub struct SocialPost {
+    pub username: String,
+    pub content: String,
+    pub reply: bool,
+    pub repost: bool,
+}
+
+impl Summary for SocialPost {
+    fn summarize(&amp;self) -&gt; String {
+        format!("{}: {}", self.username, self.content)
+    }
+}</code></pre>
+
+        <p>Пустой <code>impl Summary for NewsArticle {}</code> означает «воспользуйся реализацией по умолчанию». <code>SocialPost</code> переопределяет метод своей версией — синтаксис переопределения такой же, как обычная реализация. Реализацию по умолчанию из переопределяющего метода вызвать нельзя.</p>
+
+        <p>Метод по умолчанию может вызывать другие методы того же трейта, даже если те обязательны к реализации:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub trait Summary {
+    fn summarize_author(&amp;self) -&gt; String;
+
+    fn summarize(&amp;self) -&gt; String {
+        format!("(Read more from {}...)", self.summarize_author())
+    }
+}
+
+impl Summary for SocialPost {
+    fn summarize_author(&amp;self) -&gt; String {
+        format!("@{}", self.username)
+    }
+}</code></pre>
+
+        <p>Теперь <code>SocialPost</code> реализует только обязательный <code>summarize_author</code>, а <code>summarize()</code> бесплатно получает из трейта — и в нём подставляется <code>@horse_ebooks</code>.</p>
+
+        <h3>Трейты как параметры функций</h3>
+        <p>Трейт позволяет написать функцию, которая принимает <strong>любой</strong> тип с нужным поведением. Вот <code>notify</code>, принимающая что угодно с трейтом <code>Summary</code>:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn notify(item: &amp;impl Summary) {
+    println!("Breaking news! {}", item.summarize());
+}</code></pre>
+
+        <p>Запись <code>&amp;impl Summary</code> — синтаксический сахар для <strong>трейт-баунда</strong> (trait bound) в обобщённой функции:</p>
+
+        <pre data-lang="rust" data-title="эквивалент"><code>pub fn notify&lt;T: Summary&gt;(item: &amp;T) {
+    println!("Breaking news! {}", item.summarize());
+}</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Запись</th><th>Смысл</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>item: &amp;impl Summary</code></td><td>Любой тип, реализующий <code>Summary</code></td></tr>
+              <tr><td><code>&lt;T: Summary&gt;(item: &amp;T)</code></td><td>То же самое; <code>T</code> можно использовать несколько раз</td></tr>
+              <tr><td><code>(item1: &amp;impl Summary, item2: &amp;impl Summary)</code></td><td>Два <strong>разных</strong> типа, оба реализуют <code>Summary</code></td></tr>
+              <tr><td><code>&lt;T: Summary&gt;(item1: &amp;T, item2: &amp;T)</code></td><td>Два аргумента <strong>одного</strong> типа <code>T</code></td></tr>
+              <tr><td><code>item: &amp;(impl Summary + Display)</code></td><td>Тип реализует оба трейта</td></tr>
+              <tr><td><code>&lt;T: Summary + Display&gt;</code></td><td>То же через трейт-баунд</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Разница между «двумя <code>impl Trait</code>» и «одним <code>T</code>» важна. Если функции нужно, чтобы оба аргумента были одного типа, выбирайте <code>T</code>:</p>
+
+        <pre data-lang="rust" data-title="примеры сигнатур"><code>pub fn notify(item1: &amp;impl Summary, item2: &amp;impl Summary) {}
+pub fn notify&lt;T: Summary&gt;(item1: &amp;T, item2: &amp;T) {}</code></pre>
+
+        <p>Когда ограничений много, сигнатура разрастается. Тогда баунды выносят в блок <code>where</code> после списка параметров:</p>
+
+        <pre data-lang="rust" data-title="эквивалент"><code>fn some_function&lt;T, U&gt;(t: &amp;T, u: &amp;U) -&gt; i32
+where
+    T: Display + Clone,
+    U: Clone + Debug,
+{
+    unimplemented!()
+}</code></pre>
+
+        <p>Так имя функции, параметры и тип возврата остаются рядом, а ограничения — ниже.</p>
+
+        <h3>Возврат <code>impl Trait</code></h3>
+        <p><code>impl Trait</code> можно писать и в типе возврата: «верну какой-то тип, реализующий <code>Summary</code>».</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>fn returns_summarizable() -&gt; impl Summary {
+    SocialPost {
+        username: String::from("horse_ebooks"),
+        content: String::from("of course, as you probably already know, people"),
+        reply: false,
+        repost: false,
+    }
+}</code></pre>
+
+        <p>Вызывающий код не знает, что внутри <code>SocialPost</code>, — и не должен. Это особенно полезно для замыканий и итераторов (глава 13), типы которых бывает невозможно или неудобно записать вручную.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Один конкретный тип</p>
+          <p><code>impl Summary</code> в возврате допускает только <strong>один</strong> конкретный тип. Функция, которая в зависимости от условия возвращает то <code>NewsArticle</code>, то <code>SocialPost</code>, с таким типом возврата не скомпилируется — даже если оба реализуют <code>Summary</code>. Для этого нужны трейт-объекты (глава 18).</p>
+        </div>
+
+        <h3>Условные и шаблонные реализации</h3>
+        <p>Трейт-баунды работают и в <code>impl</code>. Методы можно добавить только тем типам, которые удовлетворяют ограничениям:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>use std::fmt::Display;
+
+struct Pair&lt;T&gt; {
+    x: T,
+    y: T,
+}
+
+impl&lt;T&gt; Pair&lt;T&gt; {
+    fn new(x: T, y: T) -&gt; Self {
+        Self { x, y }
+    }
+}
+
+impl&lt;T: Display + PartialOrd&gt; Pair&lt;T&gt; {
+    fn cmp_display(&amp;self) {
+        if self.x &gt;= self.y {
+            println!("The largest member is x = {}", self.x);
+        } else {
+            println!("The largest member is y = {}", self.y);
+        }
+    }
+}</code></pre>
+
+        <p>У любого <code>Pair&lt;T&gt;</code> есть <code>new</code>. А <code>cmp_display</code> есть только у тех <code>Pair&lt;T&gt;</code>, где <code>T</code> умеет и печататься (<code>Display</code>), и сравниваться (<code>PartialOrd</code>).</p>
+
+        <p>Можно пойти дальше и реализовать трейт для <strong>всех</strong> типов, подходящих под ограничение. Такие реализации называют <strong>шаблонными</strong> (blanket implementations), и в стандартной библиотеке они на каждом шагу. Например, <code>ToString</code> реализован для любого типа с <code>Display</code>:</p>
+
+        <pre data-lang="rust" data-title="упрощённо из стандартной библиотеки"><code>impl&lt;T: Display&gt; ToString for T {
+    // ...
+}</code></pre>
+
+        <p>Поэтому у чисел и строк работает <code>to_string()</code>: <code>let s = 3.to_string();</code>. В документации трейта такие реализации перечислены в разделе «Implementors».</p>
+
+        <p>Трейты и трейт-баунды позволяют писать обобщённый код без дублирования, но при этом сообщать компилятору, какое поведение требуется от типа. В динамически типизированных языках вызов несуществующего метода всплыл бы во время выполнения; Rust ловит это при компиляции — и не платит за проверки в рантайме.</p>
+
+        <details class="quiz">
+          <summary>Чем <code>impl Summary for NewsArticle {}</code> отличается от <code>impl Summary for SocialPost { fn summarize(...) }</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Пустой блок использует реализацию <code>summarize</code> по умолчанию из трейта. Второй блок переопределяет метод собственной версией.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Можно ли в крейте <code>my_app</code> реализовать <code>std::fmt::Display</code> для <code>Vec&lt;i32&gt;</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Нет. И трейт <code>Display</code>, и тип <code>Vec</code> — из стандартной библиотеки, ни один из них не локальный для <code>my_app</code>. Правило сироты (когерентность) это запрещает. А вот <code>Display</code> для своей структуры или свой трейт для <code>Vec</code> — можно.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>В чём разница между <code>fn f(a: &amp;impl Summary, b: &amp;impl Summary)</code> и <code>fn f&lt;T: Summary&gt;(a: &amp;T, b: &amp;T)</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>В первом случае <code>a</code> и <code>b</code> могут иметь разные типы, лишь бы каждый реализовывал <code>Summary</code>. Во втором оба аргумента обязаны быть одного типа <code>T</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему функция, возвращающая <code>impl Summary</code>, не может возвращать то <code>NewsArticle</code>, то <code>SocialPost</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>impl Trait</code> в возвращаемой позиции подразумевает один конкретный тип, выбранный на этапе компиляции. Разные ветви <code>if</code> дают разные типы, и компилятор не может подобрать один. Для такого поведения нужны трейт-объекты (глава 18).</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что означает <code>impl&lt;T: Display + PartialOrd&gt; Pair&lt;T&gt;</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Методы из этого блока существуют только у таких <code>Pair&lt;T&gt;</code>, для которых <code>T</code> реализует одновременно <code>Display</code> и <code>PartialOrd</code>. При этом обычный блок <code>impl&lt;T&gt; Pair&lt;T&gt;</code> может добавлять методы всем <code>Pair</code> без ограничений.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что такое шаблонная реализация (blanket implementation)?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Реализация трейта для любого типа, удовлетворяющего трейт-баунду: <code>impl&lt;T: Display&gt; ToString for T</code>. Благодаря ей <code>to_string()</code> доступен у всех типов с <code>Display</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="vremena-zhizni" data-keywords="времена жизни lifetimes lifetime 'a аннотация времени жизни висячие ссылки dangling references borrow checker E0597 E0106 E0515 longest элизия elision input output lifetime правило 'static Static ImportantExcerpt struct методы времена жизни в структурах ссылки">Времена жизни</h2>
+
+        <p><strong>Время жизни</strong> (lifetime) — это область, в которой ссылка действительна. У каждой ссылки в Rust оно есть, но обычно компилятор выводит его сам, как и типы. Явно аннотировать времена жизни приходится, когда связь между несколькими ссылками неоднозначна.</p>
+
+        <h3>Висячие ссылки</h3>
+        <p>Главная задача времён жизни — не дать появиться <strong>висячей ссылке</strong> (dangling reference): ссылке на данные, которые уже удалены.</p>
+
+        <pre data-lang="rust" data-title="не скомпилируется"><code>fn main() {
+    let r;
+
+    {
+        let x = 5;
+        r = &amp;x;
+    }
+
+    println!("r: {r}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0597]: `x` does not live long enough
+ --&gt; src/main.rs:6:13
+  |
+5 |         let x = 5;
+  |             - binding `x` declared here
+6 |         r = &amp;x;
+  |             ^^ borrowed value does not live long enough
+7 |     }
+  |     - `x` dropped here while still borrowed
+8 |
+9 |     println!("r: {r}");
+  |                   - borrow later used here</code></pre>
+
+        <p>Значение <code>x</code> умирает в конце внутреннего блока, а <code>r</code> продолжает на него ссылаться. Rust не позволяет этому скомпилироваться. За проверку отвечает <strong>borrow checker</strong> (проверка заимствований).</p>
+
+        <h3>Как работает проверка заимствований</h3>
+        <p>Сравним области жизни. Обозначим время жизни <code>r</code> как <code>'a</code>, а <code>x</code> — как <code>'b</code>:</p>
+
+        <pre data-lang="rust" data-title="схема"><code>fn main() {
+    let r;                // ---------+-- 'a
+                          //          |
+    {                     //          |
+        let x = 5;        // -+-- 'b  |
+        r = &amp;x;           //  |       |
+    }                     // -+       |
+                          //          |
+    println!("r: {r}");   //          |
+}                         // ---------+</code></pre>
+
+        <p>Время жизни <code>'b</code> меньше, чем <code>'a</code>, а ссылка живёт дольше данных. Программа отклоняется. Исправленный вариант:</p>
+
+        <pre data-lang="rust" data-title="компилируется"><code>fn main() {
+    let x = 5;            // ----------+-- 'b
+                          //           |
+    let r = &amp;x;           // --+-- 'a  |
+                          //   |       |
+    println!("r: {r}");   //   |       |
+                          // --+       |
+}                         // ----------+</code></pre>
+
+        <p>Теперь <code>'b</code> (данные <code>x</code>) больше <code>'a</code> (ссылки <code>r</code>), и всё корректно.</p>
+
+        <h3>Обобщённые времена жизни в функциях</h3>
+        <p>Напишем функцию <code>longest</code>, которая возвращает более длинный из двух строковых срезов:</p>
+
+        <pre data-lang="rust" data-title="не скомпилируется"><code>fn main() {
+    let string1 = String::from("abcd");
+    let string2 = "xyz";
+
+    let result = longest(string1.as_str(), string2);
+    println!("The longest string is {result}");
+}
+
+fn longest(x: &amp;str, y: &amp;str) -&gt; &amp;str {
+    if x.len() &gt; y.len() { x } else { y }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0106]: missing lifetime specifier
+ --&gt; src/main.rs:9:33
+  |
+9 | fn longest(x: &amp;str, y: &amp;str) -&gt; &amp;str {
+  |               ----     ----     ^ expected named lifetime parameter
+  |
+  = help: this function's return type contains a borrowed value, but the signature does not say whether it is borrowed from `x` or `y`
+help: consider introducing a named lifetime parameter
+  |
+9 | fn longest&lt;'a&gt;(x: &amp;'a str, y: &amp;'a str) -&gt; &amp;'a str {
+  |           ++++     ++          ++          ++</code></pre>
+
+        <p>Компилятор не знает, на что будет ссылаться результат — на <code>x</code> или на <code>y</code>, — и какие времена жизни будут у аргументов в момент вызова. Нужно описать связь явно.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: время жизни (lifetime)</p>
+          <p>Имя области, в которой ссылка гарантированно действительна. Записывается с апострофом: <code>'a</code>. Аннотация не продлевает жизнь данных — она лишь сообщает компилятору, как времена жизни ссылок соотносятся друг с другом.</p>
+        </div>
+
+        <p>Синтаксис аннотаций:</p>
+
+        <pre data-lang="rust" data-title="примеры"><code>&amp;i32         // ссылка
+&amp;'a i32      // ссылка с явным временем жизни 'a
+&amp;'a mut i32  // изменяемая ссылка с временем жизни 'a</code></pre>
+
+        <p>Имя времени жизни, как и имя типа, можно выбрать любое, но принято короткое; первое обычно <code>'a</code>. В сигнатуре функции параметр времени жизни объявляют в угловых скобках после имени:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn longest&lt;'a&gt;(x: &amp;'a str, y: &amp;'a str) -&gt; &amp;'a str {
+    if x.len() &gt; y.len() { x } else { y }
+}</code></pre>
+
+        <p>Как это читать: «для некоторого времени жизни <code>'a</code> функция принимает два среза, которые живут не меньше <code>'a</code>, и возвращает срез, который тоже живёт не меньше <code>'a</code>». На практике <code>'a</code> становится <strong>меньшим</strong> из времён жизни двух аргументов. Компилятор гарантирует, что возвращённая ссылка не переживёт данные, на которые указывает.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let string1 = String::from("long string is long");
+
+    {
+        let string2 = String::from("xyz");
+        let result = longest(string1.as_str(), string2.as_str());
+        println!("The longest string is {result}"); // OK
+    }
+}</code></pre>
+
+        <p>Здесь <code>string2</code> живёт меньший срок, чем <code>string1</code>, поэтому <code>'a</code> — время жизни <code>string2</code>. <code>result</code> используется внутри того же блока, и код компилируется.</p>
+
+        <p>А теперь попробуем сохранить <code>result</code> после окончания блока:</p>
+
+        <pre data-lang="rust" data-title="не скомпилируется"><code>fn main() {
+    let string1 = String::from("long string is long");
+    let result;
+    {
+        let string2 = String::from("xyz");
+        result = longest(string1.as_str(), string2.as_str());
+    }
+    println!("The longest string is {result}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>error[E0597]: `string2` does not live long enough
+  --&gt; src/main.rs:6:44
+   |
+ 5 |         let string2 = String::from("xyz");
+   |             ------- binding `string2` declared here
+ 6 |         result = longest(string1.as_str(), string2.as_str());
+   |                                            ^^^^^^^ borrowed value does not live long enough
+ 7 |     }
+   |     - `string2` dropped here while still borrowed
+ 8 |     println!("The longest string is {result}");
+   |                                      ------ borrow later used here</code></pre>
+
+        <p>Человек видит, что <code>string1</code> длиннее и <code>result</code> фактически указывает на неё, поэтому код «должен» работать. Но функция обещает, что её результат живёт не дольше <strong>меньшего</strong> из аргументов. Компилятор не может доказать, что будет выбран именно <code>x</code>, и отклоняет код.</p>
+
+        <h3>Связи времён жизни</h3>
+        <p>Не всегда нужно связывать все параметры. Если функция всегда возвращает первый аргумент, время жизни второго не важно:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn longest&lt;'a&gt;(x: &amp;'a str, y: &amp;str) -&gt; &amp;'a str {
+    x
+}</code></pre>
+
+        <p>У <code>y</code> нет аннотации, потому что его время жизни не связано ни с <code>x</code>, ни с результатом. Главное правило: если функция возвращает ссылку, время жизни результата должно совпадать со временем жизни <strong>хотя бы одного</strong> параметра. Если результат не может быть связан с параметрами, он должен ссылаться на локальное значение — а это висячая ссылка:</p>
+
+        <pre data-lang="rust" data-title="не скомпилируется"><code>fn longest&lt;'a&gt;(x: &amp;str, y: &amp;str) -&gt; &amp;'a str {
+    let result = String::from("really long string");
+    result.as_str()
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>error[E0515]: cannot return value referencing local variable `result`
+  --&gt; src/main.rs:11:5
+   |
+11 |     result.as_str()
+   |     ------^^^^^^^^^
+   |     |
+   |     returns a value referencing data owned by the current function
+   |     `result` is borrowed here</code></pre>
+
+        <p>Назначить «любое» время жизни нельзя: <code>result</code> удаляется в конце функции. Исправление — вернуть владеемую строку <code>String</code>, а не ссылку, и тогда ответственность за очистку перейдёт к вызывающему коду.</p>
+
+        <h3>Времена жизни в структурах</h3>
+        <p>Если структура хранит ссылку, время жизни нужно объявить и у структуры:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct ImportantExcerpt&lt;'a&gt; {
+    part: &amp;'a str,
+}
+
+fn main() {
+    let novel = String::from("Call me Ishmael. Some years ago...");
+    let first_sentence = novel.split('.').next().unwrap();
+    let i = ImportantExcerpt {
+        part: first_sentence,
+    };
+}</code></pre>
+
+        <p>Запись означает: экземпляр <code>ImportantExcerpt</code> не может пережить ссылку, которую хранит в поле <code>part</code>. В примере <code>novel</code> создаётся раньше и живёт дольше <code>i</code>, поэтому код корректен.</p>
+
+        <h3>Элизия времён жизни</h3>
+        <p>Почему же тогда функция <code>first_word</code> из главы 4 компилируется без аннотаций?</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>fn first_word(s: &amp;str) -&gt; &amp;str {
+    let bytes = s.as_bytes();
+
+    for (i, &amp;item) in bytes.iter().enumerate() {
+        if item == b' ' {
+            return &amp;s[0..i];
+        }
+    }
+
+    &amp;s[..]
+}</code></pre>
+
+        <p>Дело в <strong>правилах элизии</strong> (elision rules) — наборе случаев, которые компилятор обрабатывает сам. Это не инструкция для программиста, а встроенные шаблоны вывода. Времена жизни параметров называют <strong>входными</strong> (input lifetimes), а возвращаемого значения — <strong>выходными</strong> (output lifetimes).</p>
+
+        <p>Компилятор применяет три правила:</p>
+        <ul>
+          <li><strong>Первое.</strong> Каждый параметр-ссылка получает собственное время жизни: <code>fn foo&lt;'a&gt;(x: &amp;'a i32)</code>, <code>fn foo&lt;'a, 'b&gt;(x: &amp;'a i32, y: &amp;'b i32)</code>.</li>
+          <li><strong>Второе.</strong> Если входное время жизни ровно одно, оно присваивается всем выходным: <code>fn foo&lt;'a&gt;(x: &amp;'a i32) -&gt; &amp;'a i32</code>.</li>
+          <li><strong>Третье.</strong> Если входных времён несколько, но одно из них — <code>&amp;self</code> или <code>&amp;mut self</code> (метод), время жизни <code>self</code> присваивается всем выходным.</li>
+        </ul>
+
+        <p>Применим к <code>first_word</code>. Сначала параметр получает время жизни <code>'a</code>: <code>fn first_word&lt;'a&gt;(s: &amp;'a str) -&gt; &amp;str</code>. Затем второе правило, поскольку входное время жизни одно, даёт <code>fn first_word&lt;'a&gt;(s: &amp;'a str) -&gt; &amp;'a str</code>. Все ссылки учтены — аннотации не нужны.</p>
+
+        <p>А для <code>longest(x: &amp;str, y: &amp;str) -&gt; &amp;str</code> первое правило даёт два времени жизни <code>'a</code> и <code>'b</code>. Второе правило не подходит (входных времён два), третье — тоже (это функция, а не метод, <code>self</code> нет). Компилятор не может определить время жизни результата и просит помочь — отсюда <code>E0106</code>.</p>
+
+        <h3>Времена жизни в методах</h3>
+        <p>Для <code>impl</code> со структурой, хранящей ссылку, время жизни объявляют после <code>impl</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct ImportantExcerpt&lt;'a&gt; {
+    part: &amp;'a str,
+}
+
+impl&lt;'a&gt; ImportantExcerpt&lt;'a&gt; {
+    fn level(&amp;self) -&gt; i32 {
+        3
+    }
+
+    fn announce_and_return_part(&amp;self, announcement: &amp;str) -&gt; &amp;str {
+        println!("Attention please: {announcement}");
+        self.part
+    }
+}</code></pre>
+
+        <p>В <code>level</code> нет ссылок, кроме <code>&amp;self</code>, и аннотировать нечего. В <code>announce_and_return_part</code> два входных времени жизни, но работает третье правило элизии: раз есть <code>&amp;self</code>, возвращаемая ссылка получает время жизни <code>self</code>. Поэтому <code>self.part</code> можно вернуть, а аннотации не нужны.</p>
+
+        <h3>Статическое время жизни <code>'static</code></h3>
+        <p>Особое время жизни <code>'static</code> означает, что ссылка действительна <strong>всю программу</strong>. Все строковые литералы имеют тип <code>&amp;'static str</code>:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>let s: &amp;'static str = "I have a static lifetime.";</code></pre>
+
+        <p>Текст литерала хранится прямо в бинарнике и доступен всегда. Компилятор может предлагать <code>'static</code> в сообщениях об ошибках, но не спешите его добавлять: подумайте, действительно ли ссылка должна жить всю программу. Чаще такая подсказка означает, что вы пытаетесь вернуть ссылку на локальные данные или перепутали времена жизни, — исправлять нужно причину, а не писать <code>'static</code>.</p>
+
+        <h3>Всё вместе</h3>
+        <p>В одной сигнатуре можно сочетать параметры типов, трейт-баунды и времена жизни:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fmt::Display;
+
+fn longest_with_an_announcement&lt;'a, T&gt;(
+    x: &amp;'a str,
+    y: &amp;'a str,
+    ann: T,
+) -&gt; &amp;'a str
+where
+    T: Display,
+{
+    println!("Announcement! {ann}");
+    if x.len() &gt; y.len() { x } else { y }
+}</code></pre>
+
+        <p><code>'a</code> и <code>T</code> перечислены в одних угловых скобках: времена жизни — тоже разновидность обобщений. Параметр <code>ann</code> может быть любым типом с <code>Display</code>, потому что печатается через <code>{}</code>.</p>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Итог главы</p>
+          <ul>
+            <li>Обобщения устраняют дублирование: один <code>largest&lt;T&gt;</code> вместо версий для каждого типа. Мономорфизация делает их столь же быстрыми.</li>
+            <li>Трейт описывает общее поведение; <code>impl Трейт for Тип</code> его реализует. Правило сироты ограничивает реализации чужих трейтов чужими типами.</li>
+            <li>Ограничения задаются через <code>impl Trait</code>, <code>T: Trait</code>, <code>+</code> и <code>where</code>. Трейты могут иметь реализации по умолчанию и шаблонные реализации.</li>
+            <li>Времена жизни <code>'a</code> связывают ссылки между собой; они не меняют фактическое время жизни данных. <code>longest&lt;'a&gt;(x: &amp;'a str, y: &amp;'a str) -&gt; &amp;'a str</code> обещает, что результат живёт не дольше меньшего из аргументов.</li>
+            <li>Элизия сама подставляет времена жизни по трём правилам; <code>'static</code> — «на всю программу», обычно у строковых литералов.</li>
+          </ul>
+        </div>
+
+        <details class="quiz">
+          <summary>Что не так с <code>fn longest(x: &amp;str, y: &amp;str) -&gt; &amp;str</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Компилятор не знает, с каким из аргументов связано время жизни результата. Нужно явно связать их: <code>fn longest&lt;'a&gt;(x: &amp;'a str, y: &amp;'a str) -&gt; &amp;'a str</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Меняет ли аннотация <code>'a</code> то, как долго живут данные?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Нет. Аннотации лишь описывают связи между временами жизни ссылок и дают компилятору информацию для проверки. Фактическое время жизни определяется областями видимости.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>first_word(s: &amp;str) -&gt; &amp;str</code> компилируется без <code>'a</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Срабатывают правила элизии: у функции одно входное время жизни, поэтому второе правило назначает его результату. Получается эквивалент <code>fn first_word&lt;'a&gt;(s: &amp;'a str) -&gt; &amp;'a str</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Можно ли вернуть из функции ссылку на локальную строку <code>String</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Нет. Локальная строка удаляется в конце функции, и ссылка стала бы висячей. Компилятор выдаст <code>E0515</code>. Нужно вернуть владеемый <code>String</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что означает <code>'static</code> и нужно ли добавлять его при каждой ошибке про времена жизни?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>'static</code> — ссылка живёт всю программу; так устроены строковые литералы. Добавлять его автоматически по подсказке компилятора не стоит: чаще ошибка вызвана висячей ссылкой или неверной связью времён жизни, и <code>'static</code> лишь замаскирует проблему (или не скомпилируется).</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li>Обобщённый параметр <code>&lt;T&gt;</code> превращает один код в шаблон для многих типов: <code>fn largest&lt;T: PartialOrd&gt;(list: &amp;[T]) -&gt; &amp;T</code>, <code>Point&lt;T&gt;</code>, <code>Option&lt;T&gt;</code>, <code>impl&lt;T&gt; Point&lt;T&gt;</code>.</li>
+            <li>Мономорфизация создаёт отдельные версии кода для каждого конкретного типа — накладных расходов в рантайме нет.</li>
+            <li>Трейт задаёт сигнатуры методов; <code>impl Трейт for Тип</code> даёт реализации. Реализация по умолчанию позволяет не писать метод в каждом типе. Правило сироты запрещает чужие трейты для чужих типов.</li>
+            <li>Трейт-баунды: <code>&amp;impl Trait</code>, <code>&lt;T: Trait&gt;</code>, <code>T: A + B</code>, <code>where T: ...</code>. Возврат <code>impl Trait</code> — ровно один конкретный тип.</li>
+            <li>Время жизни <code>'a</code> описывает, как ссылки связаны по времени. <code>fn longest&lt;'a&gt;(x: &amp;'a str, y: &amp;'a str) -&gt; &amp;'a str</code> возвращает ссылку, живущую не дольше меньшего из аргументов.</li>
+            <li>Структура со ссылкой требует параметра времени жизни: <code>struct ImportantExcerpt&lt;'a&gt; { part: &amp;'a str }</code>. Элизия (3 правила) избавляет от большинства аннотаций; <code>'static</code> — на всю программу.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Вы научились писать код без дублирования, с общим поведением и безопасными ссылками. Следующая глава — об <strong>автоматических тестах</strong>: как проверить, что код делает то, что нужно, и не сломался после изменений.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch10-00-generics.html" target="_blank" rel="noopener">The Rust Programming Language, глава 10</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

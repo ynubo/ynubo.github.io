@@ -1,0 +1,1042 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 13. Итераторы и замыкания — Rust понятно</title>
+  <meta name="description" content="Замыкания (closures) и итераторы (iterators) в Rust: синтаксис, захват окружения, трейты Fn, FnMut и FnOnce, адаптеры и потребители, улучшение minigrep и нулевая стоимость абстракций.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="13-iterators">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 13</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 13 <span class="dot"></span> 3-е издание <span class="dot"></span> ~44 мин</div>
+          <h1>Итераторы и замыкания</h1>
+          <p class="lead">Rust многое взял из функциональных языков: функции здесь можно передавать как значения, хранить в переменных и возвращать из других функций. Два главных инструмента такого стиля — <strong>замыкания</strong> (closures), которые умеют захватывать окружение, и <strong>итераторы</strong> (iterators), которые обрабатывают последовательность элементов без ручных индексов. Вместе они делают код короче и выразительнее, а благодаря <strong>нулевой стоимости абстракций</strong> (zero-cost abstractions) не замедляют программу.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 44 мин чтения</span>
+            <span class="chip">Уровень: уверенный новичок</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><strong>Замыкание</strong> — анонимная функция, которую можно сохранить в переменной или передать аргументом. В отличие от обычной функции, оно захватывает значения из окружения.</li>
+            <li>Синтаксис: <code>|x| x + 1</code>. Типы параметров и результата обычно выводятся, но при первом вызове <strong>фиксируются</strong> навсегда.</li>
+            <li>Захват бывает трёх видов: по неизменяемой ссылке, по изменяемой ссылке и по владению. Ключевое слово <code>move</code> заставляет забрать значения в замыкание — это нужно, например, для <code>thread::spawn</code>.</li>
+            <li>Трейты <code>Fn</code>, <code>FnMut</code>, <code>FnOnce</code> описывают, как замыкание обращается с захваченным: только читает, изменяет или забирает владение. Любое замыкание реализует как минимум <code>FnOnce</code>.</li>
+            <li><strong>Итераторы ленивы</strong>: адаптеры (<code>map</code>, <code>filter</code>, <code>enumerate</code>, <code>zip</code>, <code>take</code>, <code>skip</code>, <code>chain</code>) лишь возвращают новый итератор и ничего не делают, пока не вызван потребитель.</li>
+            <li>Потребители (<code>collect</code>, <code>sum</code>, <code>fold</code>, <code>count</code>, <code>next</code>) исчерпывают итератор и возвращают значение. Цикл <code>for</code> — синтаксический сахар над итератором.</li>
+            <li>Трейт <code>Iterator</code> требует реализовать только <code>next</code>. Методы <code>iter</code>, <code>iter_mut</code> и <code>into_iter</code> дают итераторы по <code>&amp;T</code>, <code>&amp;mut T</code> и <code>T</code>.</li>
+            <li>В minigrep <code>Config::build</code> теперь принимает <code>impl Iterator&lt;Item = String&gt;</code> и обходится без <code>clone</code>, а <code>search</code> превращается в цепочку <code>lines().filter(...).collect()</code>.</li>
+            <li>Итераторы и замыкания компилируются примерно в тот же код, что и ручной цикл, — это и есть zero-cost abstractions.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="zamykaniya" data-keywords="замыкания closures closure анонимная функция захват окружения capture environment вывод типов type inference Fn FnMut FnOnce move thread spawn unwrap_or_else sort_by_key ShirtColor Inventory Rectangle expensive_closure E0308 E0507">Замыкания</h2>
+
+        <p><strong>Замыкание</strong> (closure) — это анонимная функция, которую можно записать в переменную и вызвать позже, в другом месте, или передать другой функции как аргумент. Главное отличие от <code>fn</code>: замыкание умеет <strong>захватывать окружение</strong> — значения из области, где оно определено. Благодаря этому один и тот же механизм итератора или сортировки можно «настроить» под конкретную задачу, не создавая отдельной функции.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: замыкание (closure)</p>
+          <p>Анонимная функция, которая хранит ссылку на окружение или владеет захваченными значениями. Замыкания записывают в переменные, передают как аргументы и возвращают из функций; их типы нельзя назвать вручную, поэтому в сигнатурах используют трейты <code>Fn</code>, <code>FnMut</code> и <code>FnOnce</code>.</p>
+        </div>
+
+        <h3>Захват окружения: пример с футболками</h3>
+        <p>Компания раздаёт промо-футболки подписчикам. У подписчика может быть любимый цвет: если он указан, человек получает футболку этого цвета; если нет — цвет, которого на складе больше всего. Цвета ограничим двумя — красным и синим:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>#[derive(Debug, PartialEq, Copy, Clone)]
+enum ShirtColor {
+    Red,
+    Blue,
+}
+
+struct Inventory {
+    shirts: Vec&lt;ShirtColor&gt;,
+}
+
+impl Inventory {
+    fn giveaway(&amp;self, user_preference: Option&lt;ShirtColor&gt;) -&gt; ShirtColor {
+        // Если цвет не выбран, вызываем замыкание,
+        // которое смотрит на склад self
+        user_preference.unwrap_or_else(|| self.most_stocked())
+    }
+
+    fn most_stocked(&amp;self) -&gt; ShirtColor {
+        let mut num_red = 0;
+        let mut num_blue = 0;
+
+        for color in &amp;self.shirts {
+            match color {
+                ShirtColor::Red =&gt; num_red += 1,
+                ShirtColor::Blue =&gt; num_blue += 1,
+            }
+        }
+        if num_red &gt; num_blue {
+            ShirtColor::Red
+        } else {
+            ShirtColor::Blue
+        }
+    }
+}
+
+fn main() {
+    let store = Inventory {
+        shirts: vec![ShirtColor::Blue, ShirtColor::Red, ShirtColor::Blue],
+    };
+
+    let user_pref1 = Some(ShirtColor::Red);
+    let giveaway1 = store.giveaway(user_pref1);
+    println!(
+        "The user with preference {:?} gets {:?}",
+        user_pref1, giveaway1
+    );
+
+    let user_pref2 = None;
+    let giveaway2 = store.giveaway(user_pref2);
+    println!(
+        "The user with preference {:?} gets {:?}",
+        user_pref2, giveaway2
+    );
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling shirt-company v0.1.0 (file:///projects/shirt-company)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.27s
+     Running `target/debug/shirt-company`
+The user with preference Some(Red) gets Red
+The user with preference None gets Blue</code></pre>
+
+        <p>Разберём ключевую строку. <code>Option::unwrap_or_else</code> принимает замыкание без параметров, которое возвращает значение типа <code>T</code>. Если в <code>Option</code> лежит <code>Some</code>, вызывающий получает значение оттуда, а замыкание не выполняется вовсе. Если <code>None</code> — <code>unwrap_or_else</code> вызывает замыкание и возвращает его результат. Мы передали <code>|| self.most_stocked()</code>: двух вертикальных черт достаточно, потому что аргументов нет.</p>
+
+        <p>Самое интересное здесь то, что <code>unwrap_or_else</code> из стандартной библиотеки ничего не знает ни о типе <code>Inventory</code>, ни о <code>ShirtColor</code>, ни о методе <code>most_stocked</code>. Он лишь принимает «кусок поведения» — замыкание — и вызывает его, когда понадобится. Замыкание захватило <code>self</code> (точнее, неизменяемую ссылку на текущий <code>Inventory</code>) и унесло эту ссылку вместе с кодом.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Замыкание vs обычная функция</p>
+          <p>Функция <code>fn</code> не может захватывать окружение: она получает только явные аргументы. Замыкание же само решает, что ему нужно из окружающих переменных, и «приносит» это с собой. Именно поэтому <code>unwrap_or_else(|| self.most_stocked())</code> компилируется, а передать туда обычную функцию без аргументов, которая обращалась бы к <code>self</code>, нельзя.</p>
+        </div>
+
+        <h3>Синтаксис и вывод типов</h3>
+        <p>У замыкания и функции много общего. Сравните четыре способа записать «прибавить единицу»: типы можно указать полностью, опустить аннотации или даже опустить фигурные скобки, если тело состоит из одного выражения.</p>
+
+        <pre data-lang="rust" data-title="сравнение синтаксиса"><code>fn  add_one_v1   (x: u32) -&gt; u32 { x + 1 }
+let add_one_v2 = |x: u32| -&gt; u32 { x + 1 };
+let add_one_v3 = |x|             { x + 1 };
+let add_one_v4 = |x|               x + 1  ;</code></pre>
+
+        <p>Замыкание в <code>let</code> начинается с вертикальных черт <code>|...|</code>, затем идут тип возврата (необязательно) и тело. Обратите внимание: в третьей и четвёртой строках нет аннотаций, а в четвёртой нет и фигурных скобок. Все четыре варианта делают одно и то же, но <code>v3</code> и <code>v4</code> скомпилируются только тогда, когда замыкание где-то <strong>вызовут</strong> с конкретным типом — иначе компилятор не из чего вывести <code>x</code>.</p>
+
+        <p>Аннотации для замыканий обычно не нужны: они короткие и используются в узком контексте, а не в публичном интерфейсе библиотеки. Но если хочется явности, синтаксис ничем не мешает — вот то же «дорогое вычисление», записанное в переменную:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::thread;
+use std::time::Duration;
+
+fn generate_workout(intensity: u32, random_number: u32) {
+    // Замыкание с явными типами параметра и результата
+    let expensive_closure = |num: u32| -&gt; u32 {
+        println!("calculating slowly...");
+        thread::sleep(Duration::from_secs(2));
+        num
+    };
+
+    if intensity &lt; 25 {
+        println!("Today, do {} pushups!", expensive_closure(intensity));
+        println!("Next, do {} situps!", expensive_closure(intensity));
+    } else {
+        if random_number == 3 {
+            println!("Take a break today! Remember to stay hydrated!");
+        } else {
+            println!(
+                "Today, run for {} minutes!",
+                expensive_closure(intensity)
+            );
+        }
+    }
+}
+
+fn main() {
+    let simulated_user_specified_value = 10;
+    let simulated_random_number = 7;
+
+    generate_workout(simulated_user_specified_value, simulated_random_number);
+}</code></pre>
+
+        <p>Вызов замыкания выглядит как вызов функции: <code>expensive_closure(intensity)</code>. Переменная <code>expensive_closure</code> хранит само замыкание, а не результат его работы.</p>
+
+        <div class="callout pitfall">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🕳️</span> Тип замыкания фиксируется при первом вызове</p>
+          <p>Компилятор выводит для параметров замыкания один конкретный тип. Если сначала вызвать <code>let example_closure = |x| x;</code> со <code>String</code>, а потом с числом <code>5</code>, второй вызов не скомпилируется: для <code>x</code> уже закреплён тип <code>String</code>. Замыкание не бывает обобщённым само по себе — это не <code>fn</code> с параметром <code>T</code>.</p>
+        </div>
+
+        <pre data-lang="rust" data-title="src/main.rs — не скомпилируется"><code>fn main() {
+    let example_closure = |x| x;
+
+    let s = example_closure(String::from("hello"));
+    let n = example_closure(5); // ошибка: ожидался String
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0308]: mismatched types
+ --&gt; src/main.rs:5:29
+  |
+5 |     let n = example_closure(5);
+  |             --------------- ^ expected `String`, found integer
+  |
+note: expected because the closure was earlier called with an argument of type `String`</code></pre>
+
+        <h3>Три способа захвата окружения</h3>
+        <p>Замыкание может обращаться с захваченными значениями так же, как функция — с параметрами: брать по неизменяемой ссылке, по изменяемой ссылке или забирать владение. Выбор компилятор делает сам, глядя на тело замыкания, и берёт минимально необходимые права.</p>
+
+        <p><strong>Неизменяемая ссылка.</strong> Замыкание только печатает вектор, поэтому ему достаточно <code>&amp;list</code>. Вектор остаётся доступен и до, и после вызова:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let list = vec![1, 2, 3];
+    println!("Before defining closure: {list:?}");
+
+    let only_borrows = || println!("From closure: {list:?}");
+
+    println!("Before calling closure: {list:?}");
+    only_borrows();
+    println!("After calling closure: {list:?}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Before defining closure: [1, 2, 3]
+Before calling closure: [1, 2, 3]
+From closure: [1, 2, 3]
+After calling closure: [1, 2, 3]</code></pre>
+
+        <p><strong>Изменяемая ссылка.</strong> Если замыкание добавляет элемент в вектор, оно захватывает <code>&amp;mut list</code>. Саму переменную с замыканием тоже нужно объявить через <code>mut</code>: вызов изменяет внутреннее состояние замыкания.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut list = vec![1, 2, 3];
+    println!("Before defining closure: {list:?}");
+
+    // Захватывает изменяемую ссылку на list
+    let mut borrows_mutably = || list.push(7);
+
+    borrows_mutably();
+    println!("After calling closure: {list:?}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Before defining closure: [1, 2, 3]
+After calling closure: [1, 2, 3, 7]</code></pre>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Пока замыкание живо, <code>list</code> занят</p>
+          <p>Между определением <code>borrows_mutably</code> и её вызовом на <code>list</code> держится изменяемая ссылка. Если вставить туда <code>println!("{list:?}")</code>, компилятор откажет: одновременно с изменяемой ссылкой нельзя брать неизменяемую. После последнего вызова замыкания ссылка освобождается, и <code>list</code> снова доступен.</p>
+        </div>
+
+        <p><strong>Владение и <code>move</code>.</strong> Ключевое слово <code>move</code> перед списком параметров заставляет замыкание забрать используемые переменные в собственность, даже если телу хватило бы ссылки. Чаще всего это нужно при передаче замыкания в новый поток: данные должны жить в потоке, который их печатает, а не в <code>main</code>, который может завершиться раньше.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::thread;
+
+fn main() {
+    let list = vec![1, 2, 3];
+    println!("Before defining closure: {list:?}");
+
+    // move переносит list внутрь замыкания, в новый поток
+    thread::spawn(move || println!("From thread: {list:?}"))
+        .join()
+        .unwrap();
+}</code></pre>
+
+        <p><code>thread::spawn</code> запускает новый поток и выполняет в нём переданное замыкание. <code>join()</code> ждёт, пока поток завершится, а <code>unwrap()</code> вытаскивает результат. Без <code>move</code> замыкание захватило бы лишь <code>&amp;list</code>, и компилятор не позволил бы отправить такую ссылку в другой поток: <code>main</code> мог бы удалить <code>list</code>, пока поток ещё им пользуется. Подробно потоки разбираются в главе 16, но правило запомните сразу: <strong>замыкание для нового потока почти всегда пишут с <code>move</code></strong>.</p>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🎒</span> Аналогия: функция с рюкзаком</p>
+          <p>Обычная функция — это специалист, который приходит на работу только с тем, что ему передали в руки. Замыкание — специалист с рюкзаком: он собирает нужные вещи из комнаты, где его «наняли» (ссылку, изменяемую ссылку или сами вещи), и несёт рюкзак с собой. <code>move</code> означает «сложить вещи в рюкзак и больше не одалживать их комнате».</p>
+        </div>
+
+        <h3>Трейты <code>Fn</code>: <code>Fn</code>, <code>FnMut</code> и <code>FnOnce</code></h3>
+        <p>Раз замыкания могут по-разному обращаться с захваченным, функция, принимающая замыкание, должна уметь описать, какие именно замыкания ей подходят. Для этого в стандартной библиотеке есть три трейта. Замыкание автоматически реализует один, два или все три — по нарастающей, в зависимости от того, что делает его тело.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Трейт</th><th>Что делает замыкание</th><th>Сколько раз вызывается</th><th>Пример</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>FnOnce</code></td><td>Забирает захваченное значение наружу (перемещает владение)</td><td>Один раз</td><td><code>|| drop(value)</code>, <code>unwrap_or_else</code></td></tr>
+              <tr><td><code>FnMut</code></td><td>Не забирает значение, но может его изменять</td><td>Несколько раз</td><td><code>|r| { count += 1; r.width }</code>, <code>sort_by_key</code></td></tr>
+              <tr><td><code>Fn</code></td><td>Только читает захваченное или ничего не захватывает</td><td>Несколько раз, в том числе параллельно</td><td><code>|x| x + 1</code>, <code>|line| line.contains(query)</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Все замыкания реализуют <code>FnOnce</code>, потому что любое замыкание можно вызвать хотя бы один раз. Если замыкание реализует <code>Fn</code>, оно реализует и <code>FnMut</code>, и <code>FnOnce</code>; если реализует <code>FnMut</code> — то и <code>FnOnce</code>. Значит, в ограничении <code>F: FnOnce(...)</code> поместится любое замыкание, а в <code>F: Fn(...)</code> — только «безопасные» для многократного вызова без изменения окружения.</p>
+
+        <p>Посмотрим на <code>unwrap_or_else</code> из первого примера. В стандартной библиотеке она объявлена примерно так:</p>
+
+        <pre data-lang="rust" data-title="упрощённо из стандартной библиотеки"><code>impl&lt;T&gt; Option&lt;T&gt; {
+    pub fn unwrap_or_else&lt;F&gt;(self, f: F) -&gt; T
+    where
+        F: FnOnce() -&gt; T,
+    {
+        match self {
+            Some(x) =&gt; x,
+            None =&gt; f(),
+        }
+    }
+}</code></pre>
+
+        <p>Ограничение <code>F: FnOnce() -&gt; T</code> читается так: «<code>F</code> — замыкание, которое можно вызвать один раз, без аргументов, и оно вернёт <code>T</code>». <code>unwrap_or_else</code> и не обещает вызывать <code>f</code> больше одного раза — а значит, принимает и <code>Fn</code>, и <code>FnMut</code>, и <code>FnOnce</code>. Это максимально гибкий вариант.</p>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Вместо замыкания можно передать имя функции</p>
+          <p>Если замыканию не нужно ничего захватывать, подойдёт обычная функция: например, <code>option.unwrap_or_else(Vec::new)</code> создаст пустой вектор для <code>None</code>. Компилятор сам реализует для функции подходящие трейты <code>Fn</code>. Попробуйте также заменить <code>|x| x + 1</code> на функцию, если она уже есть под рукой.</p>
+        </div>
+
+        <p>Теперь пример, где ограничение строже. Метод <code>sort_by_key</code> сортирует срез, вызывая замыкание <strong>для каждого элемента</strong>, чтобы получить ключ сортировки. Поэтому ему нужен <code>FnMut</code> — замыкание, которое можно вызывать многократно:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>#[derive(Debug)]
+struct Rectangle {
+    width: u32,
+    height: u32,
+}
+
+fn main() {
+    let mut list = [
+        Rectangle { width: 10, height: 1 },
+        Rectangle { width: 3, height: 5 },
+        Rectangle { width: 7, height: 12 },
+    ];
+
+    // Сортируем по ширине: замыкание вызывается для каждого элемента
+    list.sort_by_key(|r| r.width);
+    println!("{list:?}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+[Rectangle { width: 3, height: 5 }, Rectangle { width: 7, height: 12 }, Rectangle { width: 10, height: 1 }]</code></pre>
+
+        <p>Замыкание <code>|r| r.width</code> ничего не захватывает и не меняет, поэтому удовлетворяет и <code>Fn</code>, и <code>FnMut</code>. А вот если попытаться «посчитать вызовы», каждый раз перемещая <code>String</code> из окружения в вектор, получится замыкание только с <code>FnOnce</code> — и <code>sort_by_key</code> его не примет:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — не скомпилируется"><code>let mut sort_operations = vec![];
+let value = String::from("closure called");
+
+// value перемещается наружу при каждом вызове — так можно только один раз
+list.sort_by_key(|r| {
+    sort_operations.push(value);
+    r.width
+});</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0507]: cannot move out of `value`, a captured variable in an `FnMut` closure
+  --&gt; src/main.rs:18:30
+   |
+15 |     let value = String::from("closure called");
+   |         -----   ------------------------------ move occurs because `value` has type `String`, which does not implement the `Copy` trait
+   |
+17 |     list.sort_by_key(|r| {
+   |                      --- captured by this `FnMut` closure
+18 |         sort_operations.push(value);
+   |                              ^^^^^ `value` is moved here
+   |
+help: `Fn` and `FnMut` closures require captured values to be able to be consumed multiple times, but `FnOnce` closures may consume them only once</code></pre>
+
+        <p>Исправление очевидное: не забирать значение, а изменять счётчик. Замыкание захватывает <code>num_sort_operations</code> по изменяемой ссылке, снова и снова увеличивает его и потому реализует <code>FnMut</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>let mut num_sort_operations = 0;
+list.sort_by_key(|r| {
+    num_sort_operations += 1;
+    r.width
+});
+println!("{list:#?}, sorted in {num_sort_operations} operations");</code></pre>
+
+        <p>Когда вы пишете функцию, принимающую замыкание, выбирайте <strong>самый слабый достаточный</strong> трейт: <code>FnOnce</code>, если вызов одноразовый, <code>FnMut</code>, если замыкание вызывается в цикле и может менять окружение, и <code>Fn</code>, если оно будет вызываться многократно и, возможно, из разных потоков. Чем слабее требование, тем больше замыканий подойдёт.</p>
+
+        <details class="quiz">
+          <summary>Чем замыкание принципиально отличается от функции <code>fn</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Замыкание может захватывать значения из области, где оно определено (по ссылке, изменяемой ссылке или по владению), и храниться в переменной. Обычная функция <code>fn</code> окружение не захватывает и получает всё только через аргументы.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>let example_closure = |x| x;</code> нельзя вызвать сначала со <code>String</code>, а потом с <code>i32</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Компилятор выводит один конкретный тип для параметра и результата замыкания по первому вызову и фиксирует его. Второй вызов с другим типом даёт <code>E0308</code> (<code>expected String, found integer</code>). Замыкание не обобщённое, как <code>fn foo&lt;T&gt;(x: T) -&gt; T</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что означают трейты <code>Fn</code>, <code>FnMut</code> и <code>FnOnce</code> и почему <code>unwrap_or_else</code> использует именно <code>FnOnce</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>FnOnce</code> — замыкание можно вызвать один раз (оно может переместить захваченное наружу); <code>FnMut</code> — можно вызывать многократно, меняя захваченное; <code>Fn</code> — многократно и без изменений. Все замыкания реализуют <code>FnOnce</code>, поэтому ограничение <code>F: FnOnce() -&gt; T</code> принимает любое замыкание, а <code>unwrap_or_else</code> вызывает его максимум один раз.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="iteratory" data-keywords="итераторы iterators iterator трейт Iterator next Item IntoIterator iter iter_mut into_iter ленивость lazy адаптеры adapters map filter enumerate zip take skip chain потребители consumers collect sum fold count for цикл Counter impl Iterator for Counter next Shoe shoes_in_size">Итераторы</h2>
+
+        <p><strong>Итератор</strong> (iterator) — это объект, который по очереди выдаёт элементы последовательности и сам знает, когда они закончились. Вместо того чтобы вручную заводить счётчик, сравнивать его с длиной и индексировать вектор, вы описываете, <em>что</em> нужно сделать с каждым элементом, а логику перебора берёт на себя итератор.</p>
+
+        <p>В Rust итераторы <strong>ленивы</strong> (lazy): пока вы не вызовете метод, который их «потребляет», ничего не происходит. Это не ограничение, а возможность: цепочка преобразований не создаёт промежуточных коллекций и не делает лишней работы.</p>
+
+        <h3>Ленивые итераторы и цикл <code>for</code></h3>
+        <p>Метод <code>iter</code> у <code>Vec&lt;T&gt;</code> создаёт итератор по элементам. Само по себе создание ничего не печатает и не вычисляет:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v1 = vec![1, 2, 3];
+
+    // Пока это просто значение-итератор, обхода ещё нет
+    let v1_iter = v1.iter();
+
+    for val in v1_iter {
+        println!("Got: {val}");
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Got: 1
+Got: 2
+Got: 3</code></pre>
+
+        <p>Цикл <code>for</code> в Rust — синтаксический сахар: он забирает итератор, многократно вызывает у него <code>next()</code> и выполняет тело цикла для каждого полученного значения. В главах раньше мы писали <code>for x in &amp;v</code> и не задумывались, что за кулисами создаётся итератор, — теперь это видно явно. Ручной цикл с индексом <code>0..v.len()</code> не нужен и к тому же легче ошибиться с границей.</p>
+
+        <h3>Трейт <code>Iterator</code> и метод <code>next</code></h3>
+        <p>Все итераторы реализуют трейт <code>Iterator</code> из стандартной библиотеки. Вот его упрощённое определение:</p>
+
+        <pre data-lang="rust" data-title="std::iter::Iterator, упрощённо"><code>pub trait Iterator {
+    type Item;
+
+    fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt;;
+
+    // методы с реализацией по умолчанию опущены
+}</code></pre>
+
+        <p>Здесь появляется <strong>ассоциированный тип</strong> <code>Item</code>: реализуя трейт, вы обязаны указать, какие именно элементы выдаёт итератор. Метод <code>next</code> обязателен и единственный: он возвращает <code>Some(элемент)</code>, пока элементы есть, и <code>None</code>, когда последовательность закончилась. Все остальные десятки методов трейта уже написаны в стандартной библиотеке через <code>next</code>. Ассоциированные типы подробно разбираются в главе 20, а пока достаточно этой идеи.</p>
+
+        <p>Вызвать <code>next</code> можно и напрямую. Обратите внимание: итератор нужно объявить через <code>mut</code>, потому что каждый вызов «съедает» один элемент и меняет внутреннюю позицию:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>#[cfg(test)]
+mod tests {
+    #[test]
+    fn iterator_demonstration() {
+        let v1 = vec![1, 2, 3];
+
+        let mut v1_iter = v1.iter();
+
+        assert_eq!(v1_iter.next(), Some(&amp;1));
+        assert_eq!(v1_iter.next(), Some(&amp;2));
+        assert_eq!(v1_iter.next(), Some(&amp;3));
+        assert_eq!(v1_iter.next(), None);
+    }
+}</code></pre>
+
+        <p>В цикле <code>for</code> объявлять <code>v1_iter</code> как <code>mut</code> не нужно: цикл забирает итератор в собственность и сам делает его изменяемым. А после вызова <code>next()</code> вручную итератор уже «сдвинут» — повторный проход начнётся с того места, где вы остановились, а не с начала.</p>
+
+        <h3><code>iter</code>, <code>iter_mut</code> и <code>into_iter</code></h3>
+        <p>Способ получить итератор зависит от того, нужны ли вам ссылки на элементы, изменяемые ссылки или сами элементы во владение:</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Вызов</th><th>Тип элементов</th><th>Что происходит с коллекцией</th><th>Когда использовать</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>v.iter()</code></td><td><code>&amp;T</code></td><td>Коллекция остаётся доступной; заимствование неизменяемое</td><td>Только прочитать элементы</td></tr>
+              <tr><td><code>v.iter_mut()</code></td><td><code>&amp;mut T</code></td><td>Коллекция остаётся доступной; заимствование изменяемое</td><td>Изменить элементы на месте</td></tr>
+              <tr><td><code>v.into_iter()</code></td><td><code>T</code></td><td>Владение коллекцией переходит к итератору, она перемещается</td><td>Забрать элементы в новую коллекцию или функцию</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p><code>into_iter</code> есть у любого типа, реализующего трейт <code>IntoIterator</code>; <code>Vec&lt;T&gt;</code>, массивы, срезы, <code>HashMap</code>, <code>String</code> и многие другие типы его реализуют. Цикл <code>for x in v</code> неявно вызывает <code>into_iter</code>, а <code>for x in &amp;v</code> — <code>iter</code> для <code>&amp;Vec&lt;T&gt;</code>, то есть выдаёт <code>&amp;T</code>. Ключевое различие в примерах ниже: после <code>into_iter</code> вектор <code>shoes</code> больше нельзя использовать, а после <code>iter</code> — можно.</p>
+
+        <h3>Адаптеры и потребители</h3>
+        <p>Методы трейта <code>Iterator</code> делятся на две большие группы. <strong>Адаптеры</strong> (iterator adapters) берут итератор и возвращают новый итератор, меняющий поведение: <code>map</code> преобразует элементы, <code>filter</code> отбрасывает ненужные, <code>enumerate</code> добавляет индекс, <code>zip</code> склеивает два итератора в пары, <code>take</code> и <code>skip</code> ограничивают количество, <code>chain</code> соединяет последовательности. <strong>Потребители</strong> (consuming adapters / consumers) вызывают <code>next</code> и возвращают итоговое значение: <code>collect</code>, <code>sum</code>, <code>fold</code>, <code>count</code> и другие.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — адаптеры"><code>fn main() {
+    let v = vec![10, 20, 30, 40, 50];
+
+    // enumerate: (индекс, значение)
+    for (i, x) in v.iter().enumerate() {
+        println!("{i}: {x}");
+    }
+
+    // zip: пары из двух итераторов, останавливается на коротком
+    let names = vec!["Аня", "Борис", "Вера"];
+    let scores = vec![5, 4, 3];
+    let pairs: Vec&lt;_&gt; = names.iter().zip(scores.iter()).collect();
+    println!("{pairs:?}"); // [("Аня", 5), ("Борис", 4), ("Вера", 3)]
+
+    // take / skip / chain
+    let first_two: Vec&lt;_&gt; = v.iter().take(2).collect();
+    let tail: Vec&lt;_&gt; = v.iter().skip(3).collect();
+    let chained: Vec&lt;_&gt; = v.iter().take(1).chain(v.iter().skip(4)).collect();
+    println!("{first_two:?} {tail:?} {chained:?}"); // [10, 20] [40, 50] [10, 50]
+}</code></pre>
+
+        <p>Цепочки адаптеров читаются сверху вниз, как конвейер. Но пока в конце нет потребителя, ничего не произойдёт — и компилятор даже предупредит об этом:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — бесполезный код"><code>fn main() {
+    let v1: Vec&lt;i32&gt; = vec![1, 2, 3];
+
+    // map возвращает ленивый итератор, но никто его не потребляет
+    v1.iter().map(|x| x + 1);
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+warning: unused `Map` that must be used
+ --&gt; src/main.rs:4:5
+  |
+4 |     v1.iter().map(|x| x + 1);
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: iterators are lazy and do nothing unless consumed
+  = note: `#[warn(unused_must_use)]` (part of `#[warn(unused)]`) on by default</code></pre>
+
+        <p>Исправить это можно потребителем <code>collect</code> — он собирает результаты в коллекцию, тип которой вы подсказываете аннотацией:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v1: Vec&lt;i32&gt; = vec![1, 2, 3];
+
+    // _ означает «выведи тип элемента сам»; collect вернёт Vec&lt;i32&gt;
+    let v2: Vec&lt;_&gt; = v1.iter().map(|x| x + 1).collect();
+
+    assert_eq!(v2, vec![2, 3, 4]);
+}</code></pre>
+
+        <p><code>map</code> принимает замыкание и применяет его к каждому элементу. Здесь же видно, как замыкание позволяет переиспользовать логику обхода: итератор отвечает за порядок и границы, а вы — только за операцию над элементом.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Адаптеры — возвращают новый итератор</th><th>Потребители — возвращают результат и забирают итератор</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>map(f)</code> — преобразовать каждый элемент</td><td><code>collect()</code> — собрать в <code>Vec</code>, <code>String</code>, <code>HashMap</code> и т. п.</td></tr>
+              <tr><td><code>filter(p)</code> — оставить элементы, для которых предикат <code>p</code> истинен</td><td><code>sum()</code> — сложить все элементы</td></tr>
+              <tr><td><code>enumerate()</code> — добавить индекс: <code>(usize, T)</code></td><td><code>fold(init, f)</code> — свернуть последовательность в одно значение</td></tr>
+              <tr><td><code>zip(other)</code> — пары элементов из двух итераторов</td><td><code>count()</code> — вернуть количество элементов</td></tr>
+              <tr><td><code>take(n)</code> / <code>skip(n)</code> — взять первые <code>n</code> / пропустить <code>n</code></td><td><code>next()</code> — получить следующий элемент как <code>Option&lt;T&gt;</code></td></tr>
+              <tr><td><code>chain(other)</code> — сначала один итератор, потом другой</td><td><code>for_each(f)</code> — выполнить действие для каждого элемента</td></tr>
+              <tr><td><code>rev()</code>, <code>flat_map(f)</code>, <code>peekable()</code> и десятки других</td><td><code>any</code>, <code>all</code>, <code>find</code>, <code>min</code>, <code>max</code>, <code>position</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>Посмотрим на потребители <code>fold</code>, <code>count</code> и <code>sum</code>. <code>fold</code> — самый общий из них: он начинает с начального значения и на каждом шаге обновляет аккумулятор с помощью замыкания, которому передаются аккумулятор и текущий элемент:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v = vec![1, 2, 3, 4, 5];
+
+    // fold(начало, |аккумулятор, элемент| ...)
+    let sum: i32 = v.iter().fold(0, |acc, x| acc + x);
+
+    // filter получает &amp;&amp;i32, поэтому паттерн |&amp;&amp;x| разворачивает ссылки
+    let even = v.iter().filter(|&amp;&amp;x| x % 2 == 0).count();
+
+    let total: i32 = v.iter().sum();
+
+    println!("sum = {sum}, even = {even}, total = {total}");
+    // sum = 15, even = 2, total = 15
+}</code></pre>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Ленивость — это не баг, а подсказка компилятора</p>
+          <p>Если вы забыли потребителя, вы получите предупреждение <code>iterators are lazy and do nothing unless consumed</code>. Это значит, что адаптеры не выполнят работу «в пустоту»: <code>map</code>, <code>filter</code> и <code>take</code> избавлены от лишних вычислений до тех пор, пока результат действительно не понадобится.</p>
+        </div>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🏭</span> Аналогия: конвейер</p>
+          <p>Итератор — это конвейер. Исходный <code>vec.iter()</code> — лента с заготовками. Адаптеры — насадки на конвейер: <code>map</code> красит, <code>filter</code> отбраковывает, <code>take</code> отрезает первые детали. Но конвейер не движется, пока вы не нажмёте кнопку «пуск» — потребителя <code>collect</code>, <code>sum</code> или <code>for_each</code>. Поэтому из десяти насадок не создаётся десять складов промежуточных деталей.</p>
+        </div>
+
+        <h3>Замыкания в адаптерах: <code>filter</code> и размер обуви</h3>
+        <p>Адаптер <code>filter</code> принимает замыкание, возвращающее <code>bool</code>: если оно истинно, элемент остаётся, иначе отбрасывается. Замыкание может захватывать окружение — например, переменную <code>shoe_size</code>. Функция ниже берёт вектор обуви и возвращает только подходящую по размеру:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>#[derive(PartialEq, Debug)]
+struct Shoe {
+    size: u32,
+    style: String,
+}
+
+fn shoes_in_size(shoes: Vec&lt;Shoe&gt;, shoe_size: u32) -&gt; Vec&lt;Shoe&gt; {
+    shoes.into_iter().filter(|s| s.size == shoe_size).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_by_size() {
+        let shoes = vec![
+            Shoe {
+                size: 10,
+                style: String::from("sneaker"),
+            },
+            Shoe {
+                size: 13,
+                style: String::from("sandal"),
+            },
+            Shoe {
+                size: 10,
+                style: String::from("boot"),
+            },
+        ];
+
+        let in_my_size = shoes_in_size(shoes, 10);
+
+        assert_eq!(
+            in_my_size,
+            vec![
+                Shoe {
+                    size: 10,
+                    style: String::from("sneaker")
+                },
+                Shoe {
+                    size: 10,
+                    style: String::from("boot")
+                },
+            ]
+        );
+    }
+}</code></pre>
+
+        <p>Разберём по шагам. <code>into_iter</code> забирает вектор <code>shoes</code> в собственность и выдаёт значения <code>Shoe</code>. <code>filter</code> замыкание <code>|s| s.size == shoe_size</code> захватывает <code>shoe_size</code> из окружения и проверяет каждый элемент. <code>collect</code> собирает прошедшие элементы в новый <code>Vec&lt;Shoe&gt;</code>. Тест подтверждает, что возвращаются только ботинки и кроссовки 10-го размера.</p>
+
+        <h3>Собственный итератор: <code>impl Iterator for Counter</code></h3>
+        <p>Реализовать <code>Iterator</code> для своей структуры несложно: достаточно указать <code>type Item</code> и написать <code>next</code>. Остальные методы — <code>map</code>, <code>filter</code>, <code>zip</code>, <code>skip</code>, <code>sum</code> и все прочие — появятся автоматически. Сделаем счётчик от 0 до 4:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>struct Counter {
+    count: u32,
+}
+
+impl Counter {
+    fn new() -&gt; Counter {
+        Counter { count: 0 }
+    }
+}
+
+impl Iterator for Counter {
+    type Item = u32;
+
+    fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt; {
+        if self.count &lt; 5 {
+            let result = Some(self.count);
+            self.count += 1;
+            result
+        } else {
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calling_next_directly() {
+        let mut counter = Counter::new();
+
+        assert_eq!(counter.next(), Some(0));
+        assert_eq!(counter.next(), Some(1));
+        assert_eq!(counter.next(), Some(2));
+        assert_eq!(counter.next(), Some(3));
+        assert_eq!(counter.next(), Some(4));
+        assert_eq!(counter.next(), None);
+    }
+
+    #[test]
+    fn using_other_iterator_trait_methods() {
+        // zip(counter.skip(1)) даёт пары (0,1), (1,2), (2,3), (3,4);
+        // произведения: 0, 2, 6, 12; кратные трём: 0, 6, 12; сумма 18
+        let sum: u32 = Counter::new()
+            .zip(Counter::new().skip(1))
+            .map(|(a, b)| a * b)
+            .filter(|x| x % 3 == 0)
+            .sum();
+        assert_eq!(18, sum);
+    }
+}</code></pre>
+
+        <p>Второй тест показывает силу трейта: наш <code>Counter</code> не писал ни <code>zip</code>, ни <code>map</code>, ни <code>filter</code>, ни <code>sum</code>, но все они работают, потому что построены поверх единственного метода <code>next</code>. При этом <code>Counter::new().zip(Counter::new().skip(1))</code> останавливается, когда заканчивается более короткий итератор, — <code>zip</code> просто получает <code>None</code>.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> <code>next</code> и <code>mut</code></p>
+          <p><code>next</code> принимает <code>&amp;mut self</code>, поэтому итератор, у которого вы вызываете методы напрямую, должен быть объявлен через <code>mut</code>. В цикле <code>for</code> этого делать не нужно: цикл сам забирает итератор и делает его изменяемым. И помните, что цикл <code>for x in v</code> перемещает <code>v</code>: если коллекция ещё нужна, пишите <code>&amp;v</code> или <code>v.iter()</code>.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Что нужно реализовать, чтобы ваш тип стал итератором?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Трейт <code>Iterator</code>: указать ассоциированный тип <code>type Item = ...;</code> и реализовать единственный обязательный метод <code>fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt;</code>. Все остальные методы (<code>map</code>, <code>filter</code>, <code>sum</code> и т. д.) уже имеют реализации по умолчанию через <code>next</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Чем <code>v.iter()</code>, <code>v.iter_mut()</code> и <code>v.into_iter()</code> отличаются по типу элементов?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>iter()</code> выдаёт <code>&amp;T</code> (неизменяемые ссылки), <code>iter_mut()</code> — <code>&amp;mut T</code> (изменяемые ссылки), <code>into_iter()</code> — <code>T</code> и забирает коллекцию во владение. После <code>into_iter()</code> исходный <code>Vec</code> использовать нельзя.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>v1.iter().map(|x| x + 1);</code> ничего не делает, и как это исправить?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>map</code> — ленивый адаптер: он возвращает новый итератор и не вызывает замыкание, пока результат не начнут потреблять. Компилятор предупреждает <code>unused Map that must be used</code>. Нужно добавить потребителя, например <code>let v2: Vec&lt;_&gt; = v1.iter().map(|x| x + 1).collect();</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="uluchshenie-proekta" data-keywords="улучшение проекта minigrep поиск search Config build env::args Iterator Item String collect filter lines search_case_insensitive to_lowercase тесты impl Iterator ленивый поиск for цикл">Улучшаем проект</h2>
+
+        <p>Теперь применим полученные знания к проекту <code>minigrep</code> из главы 12. Тогда мы обещали избавиться от лишних <code>clone</code> и упростить код — пришло время. Итераторы улучшат два места: <code>Config::build</code> и функцию <code>search</code>.</p>
+
+        <h3><code>Config::build</code>: убираем <code>clone</code></h3>
+        <p>В главе 12 функция <code>build</code> принимала срез <code>&amp;[String]</code>, проверяла длину и клонировала строки, потому что срез не даёт владения:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — как было"><code>impl Config {
+    fn build(args: &amp;[String]) -&gt; Result&lt;Config, &amp;'static str&gt; {
+        if args.len() &lt; 3 {
+            return Err("not enough arguments");
+        }
+
+        // Приходилось копировать строки: args лишь одолжен
+        let query = args[1].clone();
+        let file_path = args[2].clone();
+
+        let ignore_case = env::var("IGNORE_CASE").is_ok();
+
+        Ok(Config {
+            query,
+            file_path,
+            ignore_case,
+        })
+    }
+}</code></pre>
+
+        <p>Но <code>env::args()</code> возвращает не вектор, а <strong>итератор</strong> по <code>String</code>. Значит, незачем сначала собирать его в <code>Vec&lt;String&gt;</code>, а потом клонировать элементы: можно передать итератор прямо в <code>build</code> и переместить строки в поля <code>Config</code> без единого <code>clone</code>. Начнём с <code>main</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    // Передаём итератор env::args() прямо в build, без collect
+    let config = Config::build(env::args()).unwrap_or_else(|err| {
+        eprintln!("Problem parsing arguments: {err}");
+        process::exit(1);
+    });
+
+    if let Err(e) = run(config) {
+        eprintln!("Application error: {e}");
+        process::exit(1);
+    }
+}</code></pre>
+
+        <p>Теперь меняем сигнатуру и тело <code>build</code>. Параметр <code>args</code> получает тип <code>impl Iterator&lt;Item = String&gt;</code> — «любой итератор, выдающий <code>String</code>». Это тот самый <code>impl Trait</code> в параметрах, который мы разбирали в главе 10. <code>mut</code> нужен, потому что <code>next</code> требует изменяемого итератора:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>impl Config {
+    fn build(
+        mut args: impl Iterator&lt;Item = String&gt;,
+    ) -&gt; Result&lt;Config, &amp;'static str&gt; {
+        // Первый элемент — имя программы, его пропускаем
+        args.next();
+
+        let query = match args.next() {
+            Some(arg) =&gt; arg,
+            None =&gt; return Err("Didn't get a query string"),
+        };
+
+        let file_path = match args.next() {
+            Some(arg) =&gt; arg,
+            None =&gt; return Err("Didn't get a file path"),
+        };
+
+        let ignore_case = env::var("IGNORE_CASE").is_ok();
+
+        Ok(Config {
+            query,
+            file_path,
+            ignore_case,
+        })
+    }
+}</code></pre>
+
+        <p>Что изменилось:</p>
+        <ul>
+          <li>Проверка <code>args.len() &lt; 3</code> и индексация <code>args[1]</code> исчезли. Вместо них — последовательные вызовы <code>next()</code>, и код читается как «пропустить имя программы, взять запрос, взять путь».</li>
+          <li>Каждый <code>match</code> обрабатывает <code>None</code>: если аргумент не передан, функция сразу возвращает <code>Err</code> с понятным сообщением.</li>
+          <li><code>args.next()</code> возвращает владеемый <code>String</code>, поэтому его можно сразу положить в <code>query</code> и <code>file_path</code> без <code>clone</code> и лишней аллокации.</li>
+        </ul>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Почему <code>match</code>, а не <code>unwrap</code>?</p>
+          <p><code>unwrap</code> запаниковал бы при слишком малом числе аргументов с невнятным сообщением. <code>match</code> позволяет вернуть собственный <code>Err("Didn't get a query string")</code>, а <code>unwrap_or_else</code> в <code>main</code> красиво напечатает его в <code>stderr</code> и завершит программу с кодом 1. <code>?</code> здесь тоже не подошёл бы: тип ошибки <code>build</code> — <code>&amp;'static str</code>, а не <code>Box&lt;dyn Error&gt;</code>.</p>
+        </div>
+
+        <h3>Переписываем <code>search</code> на итераторах</h3>
+        <p>В главе 12 <code>search</code> выглядела так: создавался изменяемый вектор <code>results</code>, затем цикл по <code>contents.lines()</code> и <code>push</code> для подходящих строк. Работает, но вручную управляет состоянием. С итераторами всё выражается одной цепочкой:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn search&lt;'a&gt;(query: &amp;str, contents: &amp;'a str) -&gt; Vec&lt;&amp;'a str&gt; {
+    contents
+        .lines()
+        .filter(|line| line.contains(query))
+        .collect()
+}</code></pre>
+
+        <p>Читается как почти буквальное описание задачи: «разбить <code>contents</code> на строки, оставить те, где есть <code>query</code>, собрать оставшиеся в вектор». Никакого промежуточного <code>mut results</code> и ручного <code>push</code> — меньше изменяемого состояния, меньше шансов ошибиться. Время жизни <code>'a</code> по-прежнему связывает возвращаемые строки с <code>contents</code>: <code>lines()</code> возвращает срезы <code>&amp;'a str</code>, и <code>collect</code> складывает их в <code>Vec&lt;&amp;'a str&gt;</code>.</p>
+
+        <p>Функция нечувствительного к регистру поиска устроена так же. Исходный вариант переводил в нижний регистр и запрос, и каждую строку, а результат складывал в вектор:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs — как было"><code>pub fn search_case_insensitive&lt;'a&gt;(
+    query: &amp;str,
+    contents: &amp;'a str,
+) -&gt; Vec&lt;&amp;'a str&gt; {
+    let query = query.to_lowercase();
+    let mut results = Vec::new();
+
+    for line in contents.lines() {
+        if line.to_lowercase().contains(&amp;query) {
+            results.push(line);
+        }
+    }
+
+    results
+}</code></pre>
+
+        <p>После переписывания остаётся тот же конвейер с добавленным условием. Обратите внимание: <code>query</code> здесь — новая <code>String</code> в нижнем регистре, и замыкание захватывает её по ссылке:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>pub fn search_case_insensitive&lt;'a&gt;(
+    query: &amp;str,
+    contents: &amp;'a str,
+) -&gt; Vec&lt;&amp;'a str&gt; {
+    let query = query.to_lowercase();
+    contents
+        .lines()
+        .filter(|line| line.to_lowercase().contains(&amp;query))
+        .collect()
+}</code></pre>
+
+        <p>Заметьте: <code>line.to_lowercase()</code> создаёт новую строку на каждом шаге — это неизбежно, если сравнивать без учёта регистра. Зато результатом по-прежнему остаются исходные срезы <code>&amp;'a str</code>, а не копии строк, — и время жизни результата связано с <code>contents</code>.</p>
+
+        <p>Тесты из главы 12 менять не нужно — поведение функций сохранилось:</p>
+
+        <pre data-lang="rust" data-title="src/lib.rs"><code>#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn case_sensitive() {
+        let query = "duct";
+        let contents = "\
+Rust:
+safe, fast, productive.
+Pick three.
+Duct tape.";
+
+        assert_eq!(vec!["safe, fast, productive."], search(query, contents));
+    }
+
+    #[test]
+    fn case_insensitive() {
+        let query = "rUsT";
+        let contents = "\
+Rust:
+safe, fast, productive.
+Pick three.
+Trust me.";
+
+        assert_eq!(
+            vec!["Rust:", "Trust me."],
+            search_case_insensitive(query, contents)
+        );
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo test
+running 2 tests
+test tests::case_sensitive ... ok
+test tests::case_insensitive ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out</code></pre>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Сделайте <code>search</code> ленивой</p>
+          <p>Уберите <code>collect()</code> и поменяйте тип возврата на <code>impl Iterator&lt;Item = &amp;'a str&gt;</code> — функция сама станет адаптером. Тогда <code>run</code> начнёт печатать строки по мере их нахождения, не дожидаясь чтения всего файла, а для больших файлов и раннего выхода это заметно. Вот ленивый вариант:</p>
+        </div>
+
+        <pre data-lang="rust" data-title="src/lib.rs — ленивый вариант"><code>pub fn search&lt;'a&gt;(
+    query: &amp;'a str,
+    contents: &amp;'a str,
+) -&gt; impl Iterator&lt;Item = &amp;'a str&gt; {
+    // move переносит ссылку query в замыкание, возвращаемое наружу
+    contents.lines().filter(move |line| line.contains(query))
+}</code></pre>
+
+        <p>В сигнатуре важно, что <code>query</code> и <code>contents</code> имеют одно время жизни <code>'a</code>: возвращаемый итератор хранит замыкание, которое одолжило <code>query</code>, поэтому не может пережить её. Заодно придётся поправить тесты — вместо сравнения <code>Vec</code> собирать результат в вектор или сравнивать через <code>collect::&lt;Vec&lt;_&gt;&gt;()</code>. Если запустить <code>minigrep</code> на большом файле до и после изменения, разница в поведении станет видна: раньше программа молчала, пока не соберёт все совпадения, теперь строки появляются по мере чтения.</p>
+
+        <h3>Цикл или итератор?</h3>
+        <p>Стоит ли всегда заменять <code>for</code> на адаптеры? Большинство Rust-программистов предпочитают итераторный стиль. Поначалу он кажется непривычным, но когда вы освоите основные адаптеры, цепочки читаются легче: вместо жонглирования индексами и <code>push</code> код выражает главную цель — «отфильтровать строки по условию». Детали обхода абстрагированы, и на переднем плане остаётся то, что специфично именно для этой задачи.</p>
+
+        <p>Есть и практический аргумент: функциональный стиль убирает изменяемое промежуточное состояние (<code>mut results</code>). Если позже захочется распараллелить поиск, не придётся защищать общий вектор блокировками. Впрочем, если цикл <code>for</code> с индексами или <code>break</code> читается проще — это нормально; итераторы не догма. А вот вопрос «не медленнее ли итераторы?» разберём в следующем разделе.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: адаптер-функция</p>
+          <p>Функция, которая сама возвращает итератор (<code>-&gt; impl Iterator&lt;Item = ...&gt;</code>) и не выполняет работу до момента потребления. Такой стиль позволяет строить ленивые конвейеры и комбинировать функции без промежуточных коллекций.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему <code>Config::build</code> теперь может обойтись без <code>clone</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Потому что она принимает итератор по <code>String</code> по значению (<code>impl Iterator&lt;Item = String&gt;</code>), а не срез <code>&amp;[String]</code>. <code>next()</code> возвращает владеемые <code>String</code>, и их можно переместить прямо в поля <code>Config</code> — без заимствования и копирования.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что возвращает <code>search</code> после переписывания и как изменился бы результат, если убрать <code>collect()</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>С <code>collect()</code> функция возвращает <code>Vec&lt;&amp;'a str&gt;</code> — все найденные строки сразу. Без <code>collect()</code> она возвращает <code>impl Iterator&lt;Item = &amp;'a str&gt;</code>: строки выдаются по одной, а поиск выполняется лениво, по мере того как <code>run</code> их печатает.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="proizvoditelnost" data-keywords="производительность performance цикл for итератор iterator бенчмарк benchmark zero-cost abstractions нулевая стоимость абстракций LLVM оптимизация loop unrolling bounds checking мономорфизация Скотт Холмс Sherlock Holmes">Производительность</h2>
+
+        <p>Интуиция подсказывает: низкоуровневый цикл <code>for</code> должен работать быстрее «навороченного» итератора с замыканиями. В Rust это не так. Чтобы убедиться, сравним две версии <code>search</code> — с явным циклом и с итераторами — на реальном объёме текста.</p>
+
+        <h3>Бенчмарк: цикл против итератора</h3>
+        <p>Авторы книги загрузили полный текст «Приключений Шерлока Холмса» Артура Конан Дойла в <code>String</code> и искали слово <code>the</code>. Результаты бенчмарка (время на одну итерацию, меньше — лучше):</p>
+
+        <pre data-lang="text" data-title="результаты бенчмарка"><code>test bench_search_for  ... bench:  19,620,300 ns/iter (+/- 915,700)
+test bench_search_iter ... bench:  19,234,900 ns/iter (+/- 657,200)</code></pre>
+
+        <p>Разница в пределах погрешности: версия с итераторами оказалась даже чуть быстрее. Разумеется, один бенчмарк не доказывает равенство в любых условиях — для полноты картины нужно проверять разные тексты, разные запросы и их длины. Важен общий вывод: <strong>высокоуровневая абстракция итераторов компилируется примерно в тот же код, что и написанный вручную цикл</strong>.</p>
+
+        <h3>Нулевая стоимость абстракций</h3>
+        <p>Итераторы — пример <strong>абстракции с нулевой стоимостью</strong> (zero-cost abstraction): пользоваться ею не дороже, чем не пользоваться; во время выполнения за удобство не платят. Бьёрн Страуструп, создатель C++, формулировал этот принцип так:</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Принцип нулевой стоимости</p>
+          <p>«В целом реализации на C++ следуют принципу нулевой стоимости: за то, что вы не используете, вы не платите. И более того: то, что вы используете, вы не могли бы написать от руки лучше».</p>
+        </div>
+
+        <p>Как это получается в Rust? Цепочка <code>lines().filter(...).map(...).collect()</code> на этапе компиляции разворачивается в конкретные типы-адаптеры (мономорфизация, о которой мы говорили в главе 10), замыкания встраиваются в место вызова, а затем LLVM оптимизирует получившийся код: убирает границы проверок при доступе к элементам, разворачивает цикл (<em>loop unrolling</em>), выносит инварианты. В результате часто получается тот же ассемблер, который вы написали бы вручную.</p>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🏗️</span> Аналогия: чертёж и дом</p>
+          <p>Итераторы — это подробный архитектурный чертёж: <code>filter</code>, <code>map</code>, <code>collect</code> описывают назначение комнат. Компилятор — прораб, который по чертежу строит ровно столько стен, сколько нужно, и не возводит временных построек для каждого промежуточного шага. Абстракция существует в исходниках и в голове программиста, но не в готовом машинном коде.</p>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Пишите идиоматично и не бойтесь итераторов</p>
+          <p>Короткий и понятный код с итераторами не уступает по скорости ручному циклу, а часто и обгоняет его за счёт лучшей оптимизации. Если профилирование действительно показало узкое место, оптимизируйте именно его — но не отказывайтесь от итераторов «на всякий случай».</p>
+        </div>
+
+        <p>Итак, замыкания и итераторы — вдохновлённые функциональным программированием инструменты, которые позволяют ясно выражать высокоуровневые идеи без потери производительности. Это часть цели Rust: давать абстракции с нулевой стоимостью.</p>
+
+        <details class="quiz">
+          <summary>Почему версия <code>search</code> на итераторах не уступает версии с циклом <code>for</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Цепочка адаптеров и замыканий на этапе компиляции превращается в конкретный низкоуровневый код (мономорфизация и встраивание), который LLVM оптимизирует так же, как ручной цикл: убирает проверки границ, разворачивает цикл и т. п. Абстракция не оставляет накладных расходов в рантайме — это zero-cost abstraction.</p>
+          </div>
+        </details>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Итог главы</p>
+          <ul>
+            <li>Замыкание — анонимная функция, захватывающая окружение. Синтаксис <code>|x| x + 1</code>; типы выводятся один раз и фиксируются.</li>
+            <li>Захват бывает по <code>&amp;T</code>, по <code>&amp;mut T</code> и по владению; <code>move</code> заставляет забрать значения — это стандартный приём для <code>thread::spawn</code>.</li>
+            <li><code>FnOnce</code> — вызов один раз, <code>FnMut</code> — многократно с изменением, <code>Fn</code> — многократно без изменения. Трейты складываются: <code>Fn</code> ⊂ <code>FnMut</code> ⊂ <code>FnOnce</code>.</li>
+            <li>Итераторы ленивы. Трейт <code>Iterator</code> требует только <code>next</code> и <code>type Item</code>; <code>iter</code>, <code>iter_mut</code>, <code>into_iter</code> дают <code>&amp;T</code>, <code>&amp;mut T</code>, <code>T</code>.</li>
+            <li>Адаптеры (<code>map</code>, <code>filter</code>, <code>enumerate</code>, <code>zip</code>, <code>take</code>, <code>skip</code>, <code>chain</code>) возвращают итератор, потребители (<code>collect</code>, <code>sum</code>, <code>fold</code>, <code>count</code>) — результат.</li>
+            <li>В minigrep <code>Config::build</code> принимает <code>impl Iterator&lt;Item = String&gt;</code> и не клонирует строки, а <code>search</code> сокращается до <code>lines().filter(...).collect()</code>.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li>Замыкание <code>|x| x + 1</code> хранят в переменной или передают аргументом; оно захватывает окружение и не требует аннотаций типов, но тип параметров фиксируется после первого вызова.</li>
+            <li>Три способа захвата: <code>&amp;T</code> (только чтение), <code>&amp;mut T</code> (изменение), <code>T</code> (владение, обычно с <code>move</code>). <code>thread::spawn(move || ...)</code> — типичный пример <code>move</code>.</li>
+            <li><code>FnOnce</code> — можно вызвать один раз; <code>FnMut</code> — многократно, меняя захваченное; <code>Fn</code> — многократно без изменений. В ограничениях выбирайте самый слабый достаточный трейт.</li>
+            <li>Итератор ленив: адаптеры лишь настраивают конвейер, работа начинается только с потребителем. <code>for</code> — сахар над <code>next()</code>.</li>
+            <li><code>impl Iterator for Type</code> требует <code>type Item</code> и <code>fn next(&amp;mut self) -&gt; Option&lt;Self::Item&gt;</code>; остальные методы приходят из трейта.</li>
+            <li><code>iter()</code> → <code>&amp;T</code>, <code>iter_mut()</code> → <code>&amp;mut T</code>, <code>into_iter()</code> → <code>T</code>. Адаптеры: <code>map</code>, <code>filter</code>, <code>enumerate</code>, <code>zip</code>, <code>take</code>, <code>skip</code>, <code>chain</code>. Потребители: <code>collect</code>, <code>sum</code>, <code>fold</code>, <code>count</code>, <code>next</code>.</li>
+            <li>minigrep: <code>Config::build(mut args: impl Iterator&lt;Item = String&gt;)</code> без <code>clone</code>; <code>search</code> — <code>contents.lines().filter(|line| line.contains(query)).collect()</code>; ленивый вариант возвращает <code>impl Iterator&lt;Item = &amp;'a str&gt;</code>.</li>
+            <li>Итераторы и замыкания — zero-cost abstractions: компилируются в тот же эффективный код, что и ручной цикл, поэтому их можно использовать без опасений за скорость.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Вы освоили замыкания и итераторы и переписали minigrep. Следующая глава — <strong>«Cargo и crates.io»</strong>: как настроить профили сборки, публиковать свои библиотеки на crates.io, организовывать рабочее пространство (workspace), устанавливать бинарные крейты и расширять Cargo своими командами.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch13-00-functional-features.html" target="_blank" rel="noopener">The Rust Programming Language, глава 13</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

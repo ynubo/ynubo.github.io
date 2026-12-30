@@ -1,0 +1,916 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 4. Владение (ownership) — Rust понятно</title>
+  <meta name="description" content="Владение в Rust: правила владения, стек и куча, перемещение и копирование, заимствование и ссылки, срезы строк и массивов.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="04-ownership">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 4</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 4 <span class="dot"></span> 3-е издание <span class="dot"></span> ~26 мин</div>
+          <h1>Владение (ownership)</h1>
+          <p class="lead">Владение — главная идея Rust. Это набор правил о том, как программа управляет памятью: без сборщика мусора и без ручного освобождения. Правила проверяет компилятор, поэтому за безопасность не приходится платить скоростью работы.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 26 мин чтения</span>
+            <span class="chip">Уровень: важно!</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li>У каждого значения один владелец. Когда владелец выходит из области видимости, значение освобождается. Одновременно владелец может быть только один.</li>
+            <li>Присваивание <code>String</code> или передача его в функцию <strong>перемещает</strong> (move) владение: старая переменная становится недействительной. Для полной копии данных есть <code>.clone()</code>.</li>
+            <li>Простые типы вроде целых чисел <strong>копируются</strong> (Copy) — после <code>let y = x;</code> обе переменные рабочие.</li>
+            <li>Ссылка <code>&amp;T</code> даёт доступ к значению без передачи владения — это <strong>заимствование</strong> (borrowing). Изменять значение можно только через <code>&amp;mut T</code>.</li>
+            <li>В любой момент времени у значения либо одна изменяемая ссылка, либо сколько угодно неизменяемых. Висячих ссылок в безопасном Rust не бывает.</li>
+            <li>Срез (slice) — ссылка на непрерывный кусок строки или массива: <code>&amp;s[0..5]</code>, тип <code>&amp;str</code> или <code>&amp;[T]</code>. Он не владеет данными, но не даёт оригиналу измениться, пока используется.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="chto-takoe-vladenie" data-keywords="владение ownership память memory стек heap куча stack move перемещение clone Copy drop scope область видимости String String::from RAII освобождение памяти владелец правила владения double free E0382">Что такое владение</h2>
+
+        <p>Любая программа во время работы использует память компьютера, и язык должен как-то ею управлять. Подходов три:</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Подход</th><th>Кто освобождает память</th><th>Минусы</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Сборщик мусора</strong> (Java, Go, C#)</td>
+                <td>Специальный механизм в рантайме ищет неиспользуемую память</td>
+                <td>Нужен рантайм, возможны паузы и накладные расходы</td>
+              </tr>
+              <tr>
+                <td><strong>Ручное управление</strong> (C, C++)</td>
+                <td>Программист: выделил память — не забудь освободить</td>
+                <td>Забыл освободить — утечка; освободил дважды — беда; освободил рано — обращение к мусору</td>
+              </tr>
+              <tr>
+                <td><strong>Владение</strong> (Rust)</td>
+                <td>Компилятор расставляет освобождение сам — по правилам владения</td>
+                <td>Нужно выучить правила (об этом вся глава)</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>В Rust памятью управляет система владения с набором правил, которые проверяет компилятор. Правило нарушено — программа не соберётся. А раз всё проверено заранее, во время работы программы никаких проверок владения не нужно: оно не замедляет код.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Подготовьтесь</p>
+          <p>Владение — новая концепция для большинства программистов. Первое время правила могут раздражать: компилятор будет не пускать на первый взгляд безобидный код. Это нормально. Чем дальше, тем естественнее будете писать код, который сразу укладывается в правила, — безопасный и эффективный.</p>
+        </div>
+
+        <h3>Стек и куча</h3>
+        <p>В большинстве языков можно не задумываться, где лежит значение. В Rust от этого зависит поведение программы, поэтому потратим пару минут на устройство памяти.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th></th><th>Стек (stack)</th><th>Куча (heap)</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Порядок</strong></td>
+                <td>Как стопка тарелок: кладём сверху, забираем сверху. Последним положили — первым забрали (LIFO)</td>
+                <td>Свободные участки вперемешку. Аллокатор ищет подходящее место</td>
+              </tr>
+              <tr>
+                <td><strong>Размер данных</strong></td>
+                <td>Известен и неизменен при компиляции</td>
+                <td>Может быть неизвестен при компиляции или меняться во время работы</td>
+              </tr>
+              <tr>
+                <td><strong>Скорость</strong></td>
+                <td>Очень быстрая: свободное место всегда на вершине</td>
+                <td>Медленнее: нужно найти место, отметить его занятым, а данные достаются по указателю</td>
+              </tr>
+              <tr>
+                <td><strong>Что хранится</strong></td>
+                <td>Локальные переменные, аргументы функций</td>
+                <td>Содержимое «больших» данных: например, текст строки <code>String</code> или вектор</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🧠</span> Аналогия: ресторан</p>
+          <p>Стек — это стопка тарелок: положить и взять можно только сверху. Куча — ресторан: вы называете число гостей, хостес ищет подходящий свободный столик, помечает его занятым и ведёт вас туда. Ваш столик — это <strong>указатель</strong>: он имеет понятный размер и хранится на стеке, а чтобы увидеть сами данные, нужно «пройти по указателю» к столику.</p>
+          <p>Официанту выгоднее сначала принять все заказы за одним столиком, а потом переходить к следующему, чем метаться между ними. Так же и процессор: работать с данными рядом (как на стеке) быстрее, чем прыгать по разным местам кучи.</p>
+        </div>
+
+        <p>Когда программа вызывает функцию, её аргументы и локальные переменные кладутся на стек. Когда функция завершается, они со стека снимаются. А вот данные в куче так сами не исчезают — за тем, когда их освободить, и следит владение. Это и есть главная задача системы владения: управлять данными в куче.</p>
+
+        <h3>Три правила владения</h3>
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Правила владения</p>
+          <ol>
+            <li>У каждого значения в Rust есть <strong>владелец</strong> (owner).</li>
+            <li>В каждый момент времени владелец может быть только <strong>один</strong>.</li>
+            <li>Когда владелец выходит из области видимости, значение <strong>освобождается</strong> (dropped).</li>
+          </ol>
+        </div>
+        <p>Дальше в примерах мы не будем каждый раз писать <code>fn main() { ... }</code>, чтобы не загромождать код. Если повторяете примеры у себя, оборачивайте их в <code>main</code>.</p>
+
+        <h3>Область видимости переменной</h3>
+        <p><strong>Область видимости</strong> (scope) — часть программы, в которой переменная существует. Значение действительно с момента объявления и до конца текущей области видимости:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    {                       // s ещё не объявлена — здесь её нет
+        let s = "hello";    // с этого момента s действительна
+
+        // работаем с s
+    }                       // область закончилась, s больше не действительна
+}</code></pre>
+
+        <p>Пока всё как в других языках. Главное начнётся, когда мы посмотрим на тип <code>String</code>.</p>
+
+        <h3>Тип <code>String</code></h3>
+        <p>Строковые литералы вроде <code>"hello"</code> вшиты в код программы. Они быстрые и удобные, но не подходят для всего:</p>
+        <ul>
+          <li>они <strong>неизменяемы</strong>;</li>
+          <li>их содержимое должно быть известно при компиляции — а как быть, если текст вводит пользователь?</li>
+        </ul>
+        <p>Для таких случаев есть тип <code>String</code>: он хранит текст в куче и умеет расти. Создать <code>String</code> из литерала можно функцией <code>String::from</code>:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>let s = String::from("hello");</code></pre>
+        <p>Запись <code>::</code> означает «функция, принадлежащая типу»: <code>from</code> живёт в пространстве имён <code>String</code>, а не болтается отдельной функцией вроде <code>string_from</code>. Подробнее о таких функциях — в главе 5.</p>
+        <p>Такую строку можно менять:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("hello");
+
+    s.push_str(", world!"); // push_str дописывает текст в конец строки
+
+    println!("{s}"); // напечатает: hello, world!
+}</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th></th><th>Строковый литерал <code>&amp;str</code></th><th><code>String</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Где лежат данные</td><td>Внутри исполняемого файла</td><td>В куче</td></tr>
+              <tr><td>Размер известен при компиляции?</td><td>Да</td><td>Нет — строка может расти</td></tr>
+              <tr><td>Можно менять?</td><td>Нет</td><td>Да, если переменная <code>mut</code></td></tr>
+              <tr><td>Кто освобождает память</td><td>Не нужно: данные часть программы</td><td>Rust — через владение</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Память и её освобождение</h3>
+        <p>Литерал вшит в бинарник — никакой памяти выделять не нужно. А <code>String</code> требует кучи, и здесь возникают два вопроса:</p>
+        <ol>
+          <li>Как выделить память, размер которой неизвестен при компиляции? — <code>String::from</code> запрашивает её у аллокатора во время работы программы. Так делают почти все языки.</li>
+          <li>Когда и как вернуть память? — вот здесь начинаются различия.</li>
+        </ol>
+        <p>В языках со сборщиком мусора об этом думает GC. В языках без него программист сам вызывает освобождение — и легко ошибается: забыл — утечка, освободил дважды — двойное освобождение (double free), освободил рано — обращение к уже освобождённой памяти. Каждому выделению должно соответствовать ровно одно освобождение.</p>
+        <p>Rust поступает иначе: память освобождается автоматически, когда владелец выходит из области видимости. В момент закрывающей фигурной скобки Rust вызывает для значения специальную функцию <code>drop</code>.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    {
+        let s = String::from("hello"); // s действительна с этого момента
+
+        // работаем с s
+    } // здесь s выходит из области видимости, drop освобождает память
+}</code></pre>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: RAII и drop</p>
+          <p>Освобождение ресурса в конце времени жизни объекта — приём <strong>RAII</strong> (Resource Acquisition Is Initialization — «получение ресурса есть инициализация»). В <code>drop</code> автор типа кладёт код, который должен выполниться при освобождении. Для <code>String</code> это возврат памяти; для файла — закрытие файла. Если вы писали на C++ с умными указателями, принцип знаком.</p>
+        </div>
+
+        <h3>Перемещение (move)</h3>
+        <p>С простыми числами всё предсказуемо:</p>
+        <pre data-lang="rust" data-title="пример"><code>let x = 5;
+let y = x; // копируем значение 5 — теперь x и y обе равны 5</code></pre>
+        <p>А теперь то же самое со <code>String</code>:</p>
+        <pre data-lang="rust" data-title="пример"><code>let s1 = String::from("hello");
+let s2 = s1; // что здесь происходит?</code></pre>
+        <p>Кажется, что <code>s2</code> должна получить копию строки. Но устроена <code>String</code> так:</p>
+        <ul>
+          <li>на стеке лежат <strong>указатель</strong> на данные в куче, <strong>длина</strong> (сколько байт занято) и <strong>ёмкость</strong> (сколько байт выделено);</li>
+          <li>в куче лежат сами байты текста.</li>
+        </ul>
+        <p>При <code>let s2 = s1;</code> копируются указатель, длина и ёмкость на стеке. Сами данные в куче <strong>не копируются</strong> — обе переменные указывают на один и тот же текст. Копировать кучу было бы дорого, особенно для больших строк.</p>
+
+        <p>Но тогда возникает проблема: <code>s1</code> и <code>s2</code> обе считают себя владельцами одной памяти. Когда они выйдут из области видимости, каждая попытается освободить её — то самое двойное освобождение, от которого портится память и появляются уязвимости.</p>
+        <p>Чтобы этого не случилось, после <code>let s2 = s1;</code> Rust считает <code>s1</code> <strong>недействительной</strong>. Владение как будто переехало из <code>s1</code> в <code>s2</code> — это и называется <strong>перемещением</strong> (move). <code>s1</code> больше не освобождает память, потому что она уже не её.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let s1 = String::from("hello");
+    let s2 = s1;
+
+    println!("{s1}, world!"); // ошибка: s1 уже недействительна
+}</code></pre>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0382]: borrow of moved value: `s1`
+ --&gt; src/main.rs:5:16
+  |
+2 |     let s1 = String::from("hello");
+  |         -- move occurs because `s1` has type `String`, which does not implement the `Copy` trait
+3 |     let s2 = s1;
+  |              -- value moved here
+5 |     println!("{s1}, world!");
+  |                ^^ value borrowed here after move
+  |
+help: consider cloning the value if the performance cost is acceptable
+  |
+3 |     let s2 = s1.clone();
+  |                ++++++++</code></pre>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🧠</span> Аналогия: книга</p>
+          <p>В других языках копирование указателя без копирования данных называют <em>поверхностным копированием</em> (shallow copy). В Rust это не копирование, а <strong>передача</strong>: вы отдали другу книгу. Книга по-прежнему одна, но у вас её больше нет — искать её на своей полке бессмысленно. Зато когда друг вернёт книгу (значение освободится), никто не выбросит её дважды.</p>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Побочная выгода</p>
+          <p>Rust никогда не копирует данные в куче «незаметно для вас». Если в коде нет явного <code>clone()</code>, любое присваивание и передача в функцию стоят дёшево: копируются только указатель, длина и ёмкость.</p>
+        </div>
+
+        <h3>Присваивание нового значения</h3>
+        <p>Когда вы присваиваете переменной полностью новое значение, старое освобождается сразу же:</p>
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("hello");
+    s = String::from("ahoy"); // старая строка "hello" освобождается здесь же
+
+    println!("{s}, world!"); // ahoy, world!
+}</code></pre>
+        <p>После присваивания на старую строку <code>"hello"</code> больше никто не ссылается — Rust вызывает для неё <code>drop</code>, и память сразу возвращается аллокатору.</p>
+
+        <h3>Глубокое копирование: <code>clone</code></h3>
+        <p>Если данные в куче действительно нужно скопировать, а не передать, есть метод <code>clone</code>:</p>
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let s1 = String::from("hello");
+    let s2 = s1.clone(); // копируются и указатель, и данные в куче
+
+    println!("s1 = {s1}, s2 = {s2}");
+}</code></pre>
+        <p>Теперь <code>s1</code> и <code>s2</code> — две независимые строки в двух участках кучи, обе действительны.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Видите <code>clone</code> — знайте: это может быть дорого</p>
+          <p>Вызов <code>clone</code> — визуальный сигнал: здесь выполняется произвольный код, и он может быть затратным. В отличие от перемещения, которое лишь копирует три поля на стеке.</p>
+        </div>
+
+        <h3>Данные только на стеке: Copy</h3>
+        <p>А почему с целыми числами трюк с <code>s1</code> не срабатывает? Вот этот код компилируется и работает:</p>
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = 5;
+    let y = x;
+
+    println!("x = {x}, y = {y}"); // x = 5, y = 5
+}</code></pre>
+        <p>Причина в том, что целые числа целиком помещаются на стеке, их размер известен при компиляции, и копирование значения ничего не стоит. Нет причин запрещать <code>x</code> после создания <code>y</code>.</p>
+        <p>Для таких типов есть специальный трейт <code>Copy</code> (подробно о трейтах — в главе 10). Тип, реализующий <code>Copy</code>, при присваивании <strong>копируется</strong>, а не перемещается.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Операция</th><th>Что происходит</th><th>Пример</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Копирование (Copy)</td><td>Значение дублируется; обе переменные рабочие</td><td><code>let y = x;</code> для <code>i32</code></td></tr>
+              <tr><td>Перемещение (Move)</td><td>Владение переходит; старая переменная недействительна</td><td><code>let s2 = s1;</code> для <code>String</code></td></tr>
+              <tr><td>Клонирование (Clone)</td><td>Явная глубокая копия; обе переменные рабочие</td><td><code>let s2 = s1.clone();</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Типы с <code>Copy</code></p>
+          <p>Тип не может реализовать <code>Copy</code>, если он сам или любая его часть реализует <code>Drop</code>, — иначе при выходе из области видимости значение освобождалось бы несколько раз. <code>String</code> — как раз такой тип: он владеет памятью в куче и реализует <code>Drop</code>.</p>
+        </div>
+
+        <p>Какие типы реализуют <code>Copy</code>? Как правило, все простые скалярные типы; всё, что требует выделения памяти или является ресурсом, — нет. Вот основные:</p>
+        <ul>
+          <li>все целые типы: <code>u32</code>, <code>i64</code>, <code>usize</code> и остальные;</li>
+          <li><code>bool</code> со значениями <code>true</code> и <code>false</code>;</li>
+          <li>все дробные типы: <code>f64</code>, <code>f32</code>;</li>
+          <li><code>char</code>;</li>
+          <li>кортежи, если <strong>все</strong> их элементы реализуют <code>Copy</code>: <code>(i32, i32)</code> — да, <code>(i32, String)</code> — нет.</li>
+        </ul>
+
+        <h3>Владение и функции</h3>
+        <p>Передача значения в функцию похожа на присваивание: она тоже перемещает или копирует его. Посмотрите на комментарии:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let s = String::from("hello");  // s входит в область видимости
+
+    takes_ownership(s);             // владение s перемещается в функцию...
+
+    let x = 5;                      // x входит в область видимости
+
+    makes_copy(x);                  // i32 реализует Copy, поэтому x копируется,
+                                    // и его можно использовать дальше
+} // здесь x выходит из области видимости, затем s — но s уже перемещена,
+  // так что для неё ничего не происходит
+
+fn takes_ownership(some_string: String) { // some_string входит в область видимости
+    println!("{some_string}");
+} // some_string выходит из области видимости, вызывается drop, память освобождается
+
+fn makes_copy(some_integer: i32) { // some_integer входит в область видимости
+    println!("{some_integer}");
+} // some_integer выходит из области видимости — ничего особенного не происходит</code></pre>
+
+        <p>Попробуйте после вызова <code>takes_ownership(s)</code> снова напечатать <code>s</code> — получите ошибку компиляции. А если добавите <code>println!("{x}")</code> после <code>makes_copy(x)</code>, всё соберётся. Эти проверки на этапе компиляции бесплатно защищают от ошибок.</p>
+
+        <h3>Возврат значений и владение</h3>
+        <p>Возврат значения из функции тоже передаёт владение — наружу. Вот как это выглядит:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let s1 = gives_ownership();        // владение результатом функции переходит в s1
+
+    let s2 = String::from("hello");    // s2 входит в область видимости
+
+    let s3 = takes_and_gives_back(s2); // s2 перемещается в функцию,
+                                       // а её результат — в s3
+} // s3 освобождается; s2 уже перемещена, с ней ничего не происходит;
+  // s1 освобождается
+
+fn gives_ownership() -&gt; String {
+    let some_string = String::from("yours");
+    some_string // значение возвращается и перемещается в вызывающий код
+}
+
+fn takes_and_gives_back(a_string: String) -&gt; String {
+    a_string // a_string возвращается и перемещается в вызывающий код
+}</code></pre>
+
+        <p>Владение всегда перемещается по одной и той же схеме: присваивание или возврат передают его дальше, а вышедшее из области видимости значение освобождается, если владение не ушло в другое место.</p>
+
+        <p>Одно неудобно: если функция должна использовать значение, а потом мы хотим продолжить с ним работать, приходится возвращать его обратно. Можно вернуть и пару — само значение и результат, — но это громоздко:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let s1 = String::from("hello");
+
+    let (s2, len) = calculate_length(s1);
+
+    println!("The length of '{s2}' is {len}.");
+}
+
+fn calculate_length(s: String) -&gt; (String, usize) {
+    let length = s.len(); // len() возвращает длину строки в байтах
+
+    (s, length) // возвращаем строку обратно вместе с длиной
+}</code></pre>
+
+        <p>Слишком много церемоний ради совершенно обыденной задачи. К счастью, в Rust есть способ дать функции доступ к значению, не забирая владение: <strong>ссылки</strong>.</p>
+
+        <details class="quiz">
+          <summary>Что напечатает код и почему он вообще компилируется? <code>let x = 5; let y = x; println!("{x} {y}");</code></summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>5 5</code>. <code>i32</code> реализует трейт <code>Copy</code>: значение копируется, а не перемещается, поэтому <code>x</code> остаётся действительной.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Как сделать независимую копию <code>String</code>, сохранив работоспособность обеих переменных?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Вызвать <code>clone</code>: <code>let s2 = s1.clone();</code>. Тогда данные в куче тоже копируются, и <code>s1</code> не становится недействительной.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Когда вызывается <code>drop</code> для значения <code>String</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Когда переменная-владелец выходит из области видимости — например, на закрывающей фигурной скобке блока. Если владение было перемещено в другую переменную, освобождать будет она, когда выйдет из своей области видимости.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="ssylki" data-keywords="ссылки references заимствование borrowing &amp;mut изменяемая ссылка изменяемые ссылки висячие ссылки dangling E0596 E0499 E0502 E0106 data race гонка данных lifetimes время жизни разыменование dereference заимствовать">Ссылки и заимствование</h2>
+
+        <p>Вернёмся к <code>calculate_length</code>. Вместо того чтобы передавать <code>String</code> в функцию и получать обратно, передадим <strong>ссылку</strong> на неё:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let s1 = String::from("hello");
+
+    let len = calculate_length(&amp;s1);
+
+    println!("The length of '{s1}' is {len}.");
+}
+
+fn calculate_length(s: &amp;String) -&gt; usize {
+    s.len()
+}</code></pre>
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+The length of 'hello' is 5.</code></pre>
+
+        <p>Что изменилось:</p>
+        <ul>
+          <li>вернуть <code>String</code> из функции больше не нужно — исчез кортеж;</li>
+          <li>в вызове появился знак <code>&amp;</code>: <code>&amp;s1</code> — ссылка на <code>s1</code>;</li>
+          <li>в сигнатуре функции тип параметра стал <code>&amp;String</code> — «ссылка на <code>String</code>».</li>
+        </ul>
+        <p>Ссылка даёт доступ к значению, не забирая его себе. Поскольку ссылка не владеет значением, после окончания функции <code>String</code> не освобождается, и <code>s1</code> остаётся работоспособной. Создание ссылки называют <strong>заимствованием</strong> (borrowing): как в жизни — взяли вещь на время, потом вернули.</p>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь</p>
+          <p><strong>Ссылка</strong> (reference) <code>&amp;T</code> — указатель на значение типа <code>T</code>, принадлежащее кому-то другому. В отличие от обычного указателя, ссылка гарантированно указывает на корректное значение нужного типа, пока её используют. <strong>Заимствование</strong> (borrowing) — создание ссылки. <strong>Разыменование</strong> (dereference) — противоположная операция, получить значение по ссылке с помощью <code>*</code> (подробнее — в главе 15).</p>
+        </div>
+
+        <p>Важно: изменять то, что взяли в долг без разрешения, нельзя. Попробуем:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let s = String::from("hello");
+
+    change(&amp;s);
+}
+
+fn change(some_string: &amp;String) {
+    some_string.push_str(", world"); // ошибка: нельзя менять по неизменяемой ссылке
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0596]: cannot borrow `*some_string` as mutable, as it is behind a `&amp;` reference
+ --&gt; src/main.rs:8:5
+  |
+8 |     some_string.push_str(", world");
+  |     ^^^^^^^^^^^ `some_string` is a `&amp;` reference, so it cannot be borrowed as mutable
+  |
+help: consider changing this to be a mutable reference
+  |
+7 | fn change(some_string: &amp;mut String) {
+  |                         +++</code></pre>
+
+        <p>Как переменные по умолчанию неизменяемы, так и ссылки. Взять в долг вещь и поцарапать её нельзя — хозяин не разрешал.</p>
+
+        <h3>Изменяемые ссылки</h3>
+        <p>Если менять значение через ссылку всё-таки нужно, ссылка должна быть <strong>изменяемой</strong> — <code>&amp;mut T</code>. Придётся внести три правки:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("hello"); // 1. переменная должна быть mut
+
+    change(&amp;mut s);                    // 2. передаём изменяемую ссылку
+}
+
+fn change(some_string: &amp;mut String) { // 3. функция принимает &amp;mut String
+    some_string.push_str(", world");
+}</code></pre>
+
+        <p>Теперь по сигнатуре <code>change</code> сразу видно: функция собирается менять то, что берёт взаймы. Это честнее и читателю, и компилятору.</p>
+
+        <h3>Ограничение: одна изменяемая ссылка за раз</h3>
+        <p>У изменяемых ссылок строгое правило: если у значения есть изменяемая ссылка, других ссылок на это значение быть не может. Две изменяемые ссылки одновременно — ошибка:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("hello");
+
+    let r1 = &amp;mut s;
+    let r2 = &amp;mut s; // ошибка: вторая изменяемая ссылка
+
+    println!("{r1}, {r2}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0499]: cannot borrow `s` as mutable more than once at a time
+ --&gt; src/main.rs:5:14
+  |
+4 |     let r1 = &amp;mut s;
+  |              ------ first mutable borrow occurs here
+5 |     let r2 = &amp;mut s;
+  |              ^^^^^^ second mutable borrow occurs here
+7 |     println!("{r1}, {r2}");
+  |                -- first borrow later used here</code></pre>
+
+        <p>Сообщение говорит буквально: «нельзя занять <code>s</code> как изменяемую более одного раза одновременно». Компилятор видит, что <code>r1</code> ещё используется в <code>println!</code>, и не разрешает вторую ссылку, пока первая жива.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Зачем это нужно: гонки данных</p>
+          <p>Запрет нескольких изменяемых ссылок позволяет Rust предотвращать <strong>гонки данных</strong> (data races) ещё при компиляции. Гонка данных возникает, когда одновременно выполняются три условия:</p>
+          <ul>
+            <li>два или более указателя обращаются к одним и тем же данным;</li>
+            <li>хотя бы один из них пишет в данные;</li>
+            <li>нет синхронизации доступа.</li>
+          </ul>
+          <p>В рантайме такие ошибки трудно воспроизвести и найти. Rust просто не компилирует код с гонками данных.</p>
+        </div>
+
+        <p>Новым «растаманам» (rustaceans) это ограничение даётся не сразу: в большинстве языков менять данные можно когда угодно. Зато оно даёт гарантии, которые не нужно обеспечивать вручную.</p>
+
+        <p>Ссылки не обязаны существовать одновременно, если их области видимости разошлись. Помогают всё те же фигурные скобки:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("hello");
+
+    {
+        let r1 = &amp;mut s;
+    } // r1 вышла из области видимости — можно создавать новую ссылку
+
+    let r2 = &amp;mut s;
+}</code></pre>
+
+        <h3>Нельзя смешивать изменяемые и неизменяемые ссылки</h3>
+        <p>Похожее правило действует, когда вместе хотят использовать изменяемую и неизменяемые ссылки:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("hello");
+
+    let r1 = &amp;s;      // неизменяемая — можно
+    let r2 = &amp;s;      // ещё одна неизменяемая — тоже можно
+    let r3 = &amp;mut s;  // ошибка: изменяемая, пока живы r1 и r2
+
+    println!("{r1}, {r2}, and {r3}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0502]: cannot borrow `s` as mutable because it is also borrowed as immutable
+ --&gt; src/main.rs:6:14
+  |
+4 |     let r1 = &amp;s; // no problem
+  |              -- immutable borrow occurs here
+5 |     let r2 = &amp;s; // no problem
+6 |     let r3 = &amp;mut s; // BIG PROBLEM
+  |              ^^^^^^ mutable borrow occurs here
+8 |     println!("{r1}, {r2}, and {r3}");
+  |                -- immutable borrow later used here</code></pre>
+
+        <p>Логика простая: тот, кто читает по неизменяемой ссылке, не ожидает, что значение вдруг поменяется у него под носом. А вот несколько неизменяемых ссылок — сколько угодно: читатели друг другу не мешают.</p>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Ссылка живёт до последнего использования</p>
+          <p>Область видимости ссылки начинается там, где она появилась, и заканчивается при её <strong>последнем использовании</strong>, а не на закрывающей скобке. Поэтому такой код компилируется:</p>
+          <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("hello");
+
+    let r1 = &amp;s;
+    let r2 = &amp;s;
+    println!("{r1} and {r2}"); // последнее использование r1 и r2
+
+    let r3 = &amp;mut s;           // r1 и r2 уже не используются — можно
+    println!("{r3}");
+}</code></pre>
+          <p>Компилятор видит, что неизменяемые ссылки больше не нужны, и разрешает изменяемую.</p>
+        </div>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🧠</span> Аналогия: читатели и редактор</p>
+          <p>Правила заимствования — как работа с документом в редакторе. Либо у документа сколько угодно читателей и никто его не правит, либо один редактор и ни одного читателя. Если бы редактор менял текст, пока другие читают, читатели видели бы разное — именно эту путаницу и ловит компилятор.</p>
+        </div>
+
+        <h3>Висячие ссылки</h3>
+        <p>В языках с указателями легко получить <strong>висячую ссылку</strong> (dangling reference): указатель остаётся, а память, на которую он указывает, уже освобождена или отдана другим. В Rust компилятор гарантирует, что ссылка никогда не переживёт данные, на которые указывает.</p>
+        <p>Попробуем создать висячую ссылку:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let reference_to_nothing = dangle();
+}
+
+fn dangle() -&gt; &amp;String {
+    let s = String::from("hello");
+
+    &amp;s // возвращаем ссылку на s, которая сейчас исчезнет
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0106]: missing lifetime specifier
+ --&gt; src/main.rs:5:16
+  |
+5 | fn dangle() -&gt; &amp;String {
+  |                ^ expected named lifetime parameter
+  |
+  = help: this function's return type contains a borrowed value, but there is no value for it to be borrowed from
+help: instead, you are more likely to want to return an owned value
+  |
+5 | fn dangle() -&gt; String {
+  |                +</code></pre>
+
+        <p>В сообщении просит указать «время жизни» (lifetime) — о них подробно в главе 10. Но суть и так ясна из подсказки: функция возвращает заимствованное значение, а заимствовать не у чего. Ведь <code>s</code> создаётся внутри <code>dangle</code> и освобождается на её закрывающей скобке. Ссылка указывала бы в никуда.</p>
+        <p>Решение — вернуть <code>String</code> целиком, передав владение наружу:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn no_dangle() -&gt; String {
+    let s = String::from("hello");
+
+    s // владение перемещается в вызывающий код
+}</code></pre>
+        <p>Так всё работает: память не освобождается, потому что значение теперь принадлежит вызывающему коду.</p>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Правила ссылок</p>
+          <ul>
+            <li>В любой момент времени у вас может быть либо <strong>одна изменяемая ссылка</strong> на значение, либо <strong>сколько угодно неизменяемых</strong>.</li>
+            <li>Ссылки всегда должны быть действительными: висячих ссылок не бывает.</li>
+          </ul>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему <code>let r1 = &amp;mut s; let r2 = &amp;mut s;</code> не компилируется, а два <code>&amp;s</code> — компилируются?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Изменяемая ссылка требует эксклюзивного доступа: пока она жива, никто другой не может ни читать, ни менять значение — так Rust исключает гонки данных. Неизменяемые ссылки только читают и друг другу не мешают, поэтому их может быть сколько угодно.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Можно ли передать <code>&amp;mut s</code> в функцию, если <code>s</code> объявлена как <code>let s = String::from("hello");</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Нет, компилятор попросит сделать переменную изменяемой: <code>let mut s = ...</code>. Чтобы менять значение через ссылку, изменяемыми должны быть и переменная, и ссылка.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>fn dangle() -&gt; &amp;String { let s = ...; &amp;s }</code> не компилируется?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Потому что <code>s</code> освобождается в конце функции, а возвращённая ссылка указывала бы на уже несуществующую строку. Rust запрещает висячие ссылки: нужно вернуть <code>String</code> по значению, передав владение.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="srezy" data-keywords="срезы slices slice &amp;str строковый срез диапазон range as_bytes iter enumerate first_word clear UTF-8 границы массива &amp;[i32] параметры &amp;str">Срезы</h2>
+
+        <p>Срезы (slices) позволяют сослаться на непрерывную часть коллекции: строки, массива, вектора. Срез — разновидность ссылки, поэтому он не владеет данными.</p>
+
+        <h3>Задача: первое слово в строке</h3>
+        <p>Напишем функцию, которая получает строку со словами через пробел и возвращает первое слово. Если пробела нет, значит, слово одно — возвращаем строку целиком.</p>
+        <p>Сначала попробуем без срезов и вернём <strong>индекс</strong> конца слова:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn first_word(s: &amp;String) -&gt; usize {
+    let bytes = s.as_bytes(); // строка как массив байтов
+
+    for (i, &amp;item) in bytes.iter().enumerate() {
+        if item == b' ' { // b' ' — байтовый литерал пробела
+            return i;     // нашли пробел — возвращаем его позицию
+        }
+    }
+
+    s.len() // пробела нет — всё слово целиком
+}</code></pre>
+
+        <p>Что здесь происходит:</p>
+        <ul>
+          <li><code>s.as_bytes()</code> представляет строку как последовательность байтов;</li>
+          <li><code>bytes.iter()</code> создаёт итератор по этим байтам (подробно об итераторах — в главе 13);</li>
+          <li><code>.enumerate()</code> заворачивает каждый элемент в пару <code>(индекс, значение)</code> — индекс считать самим не нужно;</li>
+          <li>в цикле <code>for</code> шаблон <code>(i, &amp;item)</code> раскладывает пару на индекс <code>i</code> и сам байт <code>item</code>; <code>&amp;</code> нужен, потому что итератор отдаёт ссылки на элементы;</li>
+          <li><code>b' '</code> — байт пробела. Нашли пробел — вернули его позицию, не нашли — длину строки.</li>
+        </ul>
+
+        <p>Функция компилируется, но у неё есть изъян: возвращённое число <code>usize</code> само по себе ничего не значит без строки, из которой его получили. Оно никак не связано с состоянием строки. Посмотрите:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("hello world");
+
+    let word = first_word(&amp;s); // word = 5
+
+    s.clear(); // строка теперь пустая
+
+    // word по-прежнему равно 5, но в s больше нет ничего,
+    // чему соответствовал бы этот индекс — слово стало бессмысленным!
+}</code></pre>
+
+        <p>Код компилируется без единой ошибки, и <code>word</code> всё ещё содержит <code>5</code>. Если потом использовать это число со строкой <code>s</code>, будет логическая ошибка, которую компилятор не заметил. А для функции <code>second_word</code> пришлось бы хранить уже два индекса, и следить за их синхронностью со строкой стало бы ещё муторнее.</p>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🧠</span> Аналогия: номер страницы без книги</p>
+          <p>Индекс <code>5</code> — как запись «ответ на странице 47» без указания книги. Пока книга та же, всё хорошо. Но если книгу заменили или вырвали страницы, заметить это по записи невозможно. Срез — это закладка, которую нельзя оставить в книге, если книгу собираются выбросить или переписать.</p>
+        </div>
+
+        <h3>Строковые срезы</h3>
+        <p>Срез строки записывается диапазоном в квадратных скобках:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let s = String::from("hello world");
+
+    let hello = &amp;s[0..5];  // байты 0, 1, 2, 3, 4 — "hello"
+    let world = &amp;s[6..11]; // байты 6..10 — "world"
+}</code></pre>
+
+        <p>Запись <code>[start..end]</code> означает «от позиции <code>start</code> включительно до позиции <code>end</code> <strong>не включая</strong>». Внутри срез хранит указатель на начало и длину — то есть снова пару «где начало, сколько взять», но теперь <strong>привязанную к строке</strong> и проверяемую компилятором.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Запись</th><th>Значение для <code>s = "hello"</code></th></tr>
+            </thead>
+            <tbody>
+              <tr><td><code>&amp;s[0..2]</code></td><td><code>"he"</code></td></tr>
+              <tr><td><code>&amp;s[..2]</code></td><td><code>"he"</code> — начало можно опустить</td></tr>
+              <tr><td><code>&amp;s[3..]</code></td><td><code>"lo"</code> — конец можно опустить</td></tr>
+              <tr><td><code>&amp;s[..]</code></td><td><code>"hello"</code> — вся строка</td></tr>
+              <tr><td><code>&amp;s[3..s.len()]</code></td><td><code>"lo"</code> — то же, что <code>&amp;s[3..]</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Границы UTF-8</p>
+          <p>Индекс среза — это номер <strong>байта</strong>, а не символа. Строка в Rust хранится в UTF-8, где один символ может занимать до четырёх байт. Срез должен начинаться и заканчиваться на границе символа: разрезать многобайтовый символ пополам нельзя — программа аварийно завершится. Подробности о строках — в главе 8.</p>
+        </div>
+
+        <h3>Переписываем <code>first_word</code> со срезом</h3>
+        <p>Тип «строковый срез» записывается как <code>&amp;str</code>. Возвращаем не индекс, а сам кусок строки:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn first_word(s: &amp;String) -&gt; &amp;str {
+    let bytes = s.as_bytes();
+
+    for (i, &amp;item) in bytes.iter().enumerate() {
+        if item == b' ' {
+            return &amp;s[0..i]; // от начала до найденного пробела
+        }
+    }
+
+    &amp;s[..] // пробела нет — возвращаем всю строку
+}</code></pre>
+
+        <p>Теперь <code>first_word</code> возвращает значение, связанное с исходной строкой. Посмотрите, что будет с прежним ошибочным кодом:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut s = String::from("hello world");
+
+    let word = first_word(&amp;s); // word — срез строки s
+
+    s.clear(); // ошибка: нельзя менять s, пока жив срез word
+
+    println!("the first word is: {word}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+error[E0502]: cannot borrow `s` as mutable because it is also borrowed as immutable
+  --&gt; src/main.rs:6:5
+   |
+6  |     let word = first_word(&amp;s);
+   |                           -- immutable borrow occurs here
+8  |     s.clear(); // error!
+   |     ^^^^^^^^^ mutable borrow occurs here
+10 |     println!("the first word is: {word}");
+   |                                   ---- immutable borrow later used here</code></pre>
+
+        <p>Компилятор видит: <code>word</code> — неизменяемая ссылка на <code>s</code>, которая используется в <code>println!</code> позже. А <code>clear()</code> требует изменяемой ссылки. Правила заимствования не разрешают им сосуществовать — и ошибка находится ещё при компиляции, а не на просторе продакшена.</p>
+
+        <h3>Строковые литералы — это тоже срезы</h3>
+        <p>Теперь можно точно объяснить, что такое литерал:</p>
+        <pre data-lang="rust" data-title="пример"><code>let s = "Hello, world!";</code></pre>
+        <p>Тип <code>s</code> — <code>&amp;str</code>: срез, указывающий на участок текста, вшитый в исполняемый файл. Именно поэтому литералы неизменяемы — это неизменяемая ссылка.</p>
+
+        <h3>Срезы как параметры функций</h3>
+        <p>Есть ещё одно улучшение. Сигнатуру <code>fn first_word(s: &amp;String) -&gt; &amp;str</code> опытный разработчик напишет как <code>fn first_word(s: &amp;str)</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn first_word(s: &amp;str) -&gt; &amp;str {
+    let bytes = s.as_bytes();
+
+    for (i, &amp;item) in bytes.iter().enumerate() {
+        if item == b' ' {
+            return &amp;s[0..i];
+        }
+    }
+
+    &amp;s[..]
+}
+
+fn main() {
+    let my_string = String::from("hello world");
+
+    // работает со срезами String — и частичными, и целой строкой
+    let word = first_word(&amp;my_string[0..6]);
+    let word = first_word(&amp;my_string[..]);
+    // работает и со ссылкой на String — она эквивалентна срезу всей строки
+    let word = first_word(&amp;my_string);
+
+    let my_string_literal = "hello world";
+
+    // работает со срезами строковых литералов
+    let word = first_word(&amp;my_string_literal[0..6]);
+    let word = first_word(&amp;my_string_literal[..]);
+
+    // литерал — уже &amp;str, синтаксис среза не нужен
+    let word = first_word(my_string_literal);
+}</code></pre>
+
+        <p>Почему <code>&amp;str</code> лучше, чем <code>&amp;String</code>:</p>
+        <ul>
+          <li>если у вас уже есть срез строки — передайте его напрямую;</li>
+          <li>если есть <code>String</code> — передайте срез или ссылку <code>&amp;String</code>: она автоматически приведётся к <code>&amp;str</code> (так называемая deref-коэрция, подробнее — в главе 15);</li>
+          <li>если есть литерал — он уже имеет тип <code>&amp;str</code>.</li>
+        </ul>
+        <p>Функция получается универсальнее и не теряет ничего в возможностях. Если параметр только читается, в идиоматичном Rust его принимают как <code>&amp;str</code>, а не <code>&amp;String</code>.</p>
+
+        <h3>Срезы других коллекций</h3>
+        <p>Срезы бывают не только у строк. Возьмём массив:</p>
+        <pre data-lang="rust" data-title="пример"><code>let a = [1, 2, 3, 4, 5];
+
+let slice = &amp;a[1..3]; // тип &amp;[i32]
+
+assert_eq!(slice, &amp;[2, 3]);</code></pre>
+        <p>Срез <code>&amp;[i32]</code> устроен так же, как <code>&amp;str</code>: указатель на первый элемент и длина. <code>assert_eq!</code> проверяет равенство и паникует, если оно не выполняется. Такие срезы пригодятся и для других коллекций — векторов, например (глава 8).</p>
+
+        <details class="quiz">
+          <summary>Что вернёт <code>first_word(&amp;s)</code>, если <code>s = "rust"</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Срез <code>"rust"</code> типа <code>&amp;str</code> — всю строку целиком: пробела в ней нет, срабатывает <code>&amp;s[..]</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему после <code>let word = first_word(&amp;s);</code> нельзя вызвать <code>s.clear()</code>, хотя тот же код с возвратом индекса <code>usize</code> компилировался?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>С <code>&amp;str</code> возвращаемое значение — ссылка на данные <code>s</code>, и она ещё используется позже. Пока жива неизменяемая ссылка <code>word</code>, нельзя брать изменяемую ссылку для <code>clear()</code>. Индекс <code>usize</code> со строкой никак не связан, поэтому компилятор ошибку не видел — и она всплыла бы только в рантайме.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Чем <code>&amp;str</code> лучше <code>&amp;String</code> в параметре функции?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Он принимает и срезы <code>String</code>, и ссылки на <code>String</code> (за счёт deref-коэрции), и строковые литералы <code>&amp;str</code>. Функция становится универсальнее без потери возможностей.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li>Правила владения: одно значение — один владелец; владелец вышел из области видимости — значение освобождается.</li>
+            <li><code>String</code> хранит данные в куче. Присваивание или передача в функцию <strong>перемещает</strong> владение: старая переменная больше недействительна. <code>.clone()</code> делает явную глубокую копию.</li>
+            <li>Типы с <code>Copy</code> (числа, <code>bool</code>, <code>char</code>, кортежи из <code>Copy</code>-элементов) копируются. Типы с <code>Drop</code> (<code>String</code>) — не могут быть <code>Copy</code>.</li>
+            <li><code>&amp;T</code> — неизменяемое заимствование, <code>&amp;mut T</code> — изменяемое. На значение либо одна изменяемая ссылка, либо много неизменяемых, но не то и другое сразу.</li>
+            <li>Область видимости ссылки заканчивается на её последнем использовании. Висячих ссылок в Rust нет.</li>
+            <li>Срез <code>&amp;s[a..b]</code> привязан к исходным данным: пока он используется, оригинал нельзя менять. Строковый срез — <code>&amp;str</code>, срез массива — <code>&amp;[T]</code>. В параметрах предпочитайте <code>&amp;str</code> вместо <code>&amp;String</code>.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>В следующей главе — <strong>структуры</strong>: как собрать несколько связанных значений в один тип и начать писать собственные методы. Владение, ссылки и срезы будут встречаться в каждой главе книги, так что не расстраивайтесь, если правила пока не стали привычкой: дальше они закрепятся на практике.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html" target="_blank" rel="noopener">The Rust Programming Language, глава 4</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

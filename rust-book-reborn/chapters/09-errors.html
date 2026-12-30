@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 9. Обработка ошибок — Rust понятно</title>
+  <meta name="description" content="Обработка ошибок в Rust: макрос panic!, перечисление Result, оператор ?, его применимость и выбор между паникой и возвратом ошибки.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="09-errors">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 9</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 9 <span class="dot"></span> 3-е издание <span class="dot"></span> ~27 мин</div>
+          <h1>Обработка ошибок</h1>
+          <p class="lead">Идеальный код не падает. Но реальный код открывает файлы, которых нет, разбирает строки с опечатками и ходит в сеть, которая иногда недоступна. В Rust нет исключений: ошибки делятся на <strong>невосстанавливаемые</strong>, для которых есть <code>panic!</code>, и <strong>восстанавливаемые</strong>, для которых есть <code>Result&lt;T, E&gt;</code>.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 27 мин чтения</span>
+            <span class="chip">Уровень: новичок</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><code>panic!</code> аварийно останавливает программу. По умолчанию стек <strong>разворачивается</strong> (unwind) и данные очищаются; в <code>Cargo.toml</code> можно включить немедленный <code>abort</code>.</li>
+            <li>Паника уместна для багов и нарушенных инвариантов: выход за границы массива, невозможное состояние, ошибка в вызове. <code>RUST_BACKTRACE=1</code> показывает стек вызовов.</li>
+            <li><code>Result&lt;T, E&gt;</code> — перечисление <code>Ok(T)</code> или <code>Err(E)</code>. Это обычное значение, его обрабатывают через <code>match</code>. <code>unwrap</code> и <code>expect</code> — сокращения, которые паникуют на <code>Err</code>.</li>
+            <li>Оператор <code>?</code> возвращает <code>Err</code> (или <code>None</code>) из функции досрочно. Он работает только в функциях с подходящим типом возврата; ошибку он конвертирует через трейт <code>From</code>.</li>
+            <li><code>main</code> может возвращать <code>Result&lt;(), E&gt;</code>: тогда <code>Ok(())</code> — код выхода 0, <code>Err</code> — ненулевой.</li>
+            <li>Если ошибка ожидаема и вызывающий код может на неё отреагировать — возвращайте <code>Result</code>. Если продолжать нельзя или это баг вызывающего — <code>panic!</code>. Пользовательские данные проверяют явно, а инварианты можно закрепить собственным типом вроде <code>Guess</code>.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="panic" data-keywords="panic! паника unwind abort разворачивание стека RUST_BACKTRACE backtrace стек вызовов выход за границы index out of bounds vec[99] buffer overread Cargo.toml profile.release panic = 'abort' 缓冲 переполнение буфера безопасность памяти">panic!</h2>
+
+        <p>Иногда случается то, с чем ничего нельзя сделать: код залез туда, куда не должен, или столкнулся с состоянием, которого не может быть. Для таких случаев есть макрос <code>panic!</code>.</p>
+
+        <p>Панику можно вызвать двумя способами: явно, через <code>panic!</code>, либо действием, которое приводит к панике (например, обращением к элементу за концом массива). По умолчанию программа печатает сообщение, разворачивает стек, освобождает ресурсы и завершается.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    panic!("crash and burn");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling panic v0.1.0 (file:///projects/panic)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+     Running `target/debug/panic`
+
+thread 'main' (6018279) panicked at src/main.rs:2:5:
+crash and burn
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</code></pre>
+
+        <p>Сообщение указывает и текст паники, и место в коде: <code>src/main.rs:2:5</code> — вторая строка, пятый символ файла. Если же <code>panic!</code> вызван внутри чужой библиотеки, в сообщении будет место в библиотеке, а не ваш код, который до этого привёл.</p>
+
+        <h3>Разворачивание стека или немедленный abort</h3>
+        <p>При разворачивании (unwinding) Rust проходит вверх по стеку вызовов и очищает данные каждой встреченной функции. Это удобно, но требует работы. Альтернатива — сразу <strong>прервать</strong> (abort) программу без очистки: память тогда освободит операционная система.</p>
+
+        <p>Если важен размер бинарника, панику можно перевести в <code>abort</code> в нужном профиле <code>Cargo.toml</code>:</p>
+
+        <pre data-lang="toml" data-title="Cargo.toml"><code>[profile.release]
+panic = 'abort'</code></pre>
+
+        <h3>Паника при выходе за границы</h3>
+        <p>Посмотрим на «естественную» панику — попытку прочитать элементу с несуществующим индексом:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v = vec![1, 2, 3];
+
+    v[99];
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+     Running `target/debug/panic`
+
+thread 'main' (6017887) panicked at src/main.rs:4:6:
+index out of bounds: the len is 3 but the index is 99
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</code></pre>
+
+        <p>Вектор хранит три элемента, а мы просим элемент с индексом 99. В C чтение за границей структуры — неопределённое поведение: можно получить случайные данные из памяти, которая этой структуре не принадлежит. Это называют <em>переполнением буфера при чтении</em> (buffer overread), и этим пользуются злоумышленники.</p>
+
+        <p>Rust вместо чтения случайных байтов останавливает программу. Ошибка привязка к строке 4 (<code>v[99]</code>), где всё и случилось.</p>
+
+        <h3>Backtrace</h3>
+        <p>Подсказка в выводе сообщает, что можно задать переменную окружения <code>RUST_BACKTRACE</code>. <strong>Backtrace</strong> — это список функций, которые были вызваны к моменту паники. Читать его просто: идите сверху вниз до первого места в <strong>ваших</strong> файлах — это и есть источник проблемы. То, что выше, вызвано вашим кодом; то, что ниже, вызывало ваш код.</p>
+
+        <pre data-lang="console" data-title="терминал"><code>$ RUST_BACKTRACE=1 cargo run
+thread 'main' (6017887) panicked at src/main.rs:4:6:
+index out of bounds: the len is 3 but the index is 99
+stack backtrace:
+   0: rust_begin_unwind
+   1: core::panicking::panic_fmt
+   2: core::panicking::panic_bounds_check
+   ...
+   6: panic::main
+             at ./src/main.rs:4:6
+   7: core::ops::function::FnOnce::call_once
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.</code></pre>
+
+        <p>Строка 6 указывает на <code>src/main.rs:4</code> — как раз наше обращение <code>v[99]</code>. Точный вывод зависит от ОС и версии Rust. Вся отладочная информация доступна в профиле <code>dev</code> (то есть при <code>cargo build</code> / <code>cargo run</code> без <code>--release</code>).</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Что делать с паникой</p>
+          <p>Найдя в backtrace свою строку, спросите: какие неверные данные или предположения привели сюда и что код должен был сделать вместо этого? В примере с <code>v[99]</code> исправление очевидно — не запрашивать индекс, которого нет.</p>
+        </div>
+
+        <details class="quiz">
+          <summary>Что произойдёт, если выполнить <code>let v = vec![1, 2, 3]; v[99];</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Программа запаникует с сообщением <code>index out of bounds: the len is 3 but the index is 99</code>. Rust не читает память за пределами вектора.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Зачем в backtrace искать первое место, которое относится к вашим файлам?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Обычно именно там ваша логика вызвала проблему. Выше стоят внутренности стандартной библиотеки и зависимостей, которые вызвал ваш код, а ниже — функции, которые вызывали ваш код. В примере это строка 6 с <code>src/main.rs:4</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Чем стратегия <code>panic = 'abort'</code> отличается от стандартного разворачивания?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>При unwind стек разворачивается и данные очищаются (запускаются деструкторы), при abort программа немедленно завершается без очистки, а память освобождает ОС. Abort даёт меньший бинарник и меньше накладных расходов в момент паники, но не даёт выполнить cleanup.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="result" data-keywords="Result Ok Err Result&lt;T, E&gt; восстанавливаемые ошибки match File::open io::Error kind ErrorKind NotFound File::create unwrap expect unwrap_or_else ? оператор вопрос propagate проброс ошибки From fs::read_to_string main Result&lt;(), Box&lt;dyn Error&gt;&gt; Option E0277 FromResidual Termination код возврата">Result и оператор ?</h2>
+
+        <p>Большинство ошибок не настолько фатальны. Файла нет — его можно создать. Пользователь ввёл ерунду — его можно попросить повторить. Для таких случаев есть перечисление <code>Result</code>:</p>
+
+        <pre data-lang="rust" data-title="определение в стандартной библиотеке"><code>enum Result&lt;T, E&gt; {
+    Ok(T),
+    Err(E),
+}</code></pre>
+
+        <p><code>T</code> и <code>E</code> — обобщённые параметры типа (глава 10): <code>T</code> — тип значения при успехе, <code>E</code> — тип ошибки. <code>Result</code> и его варианты уже в prelude, поэтому пишут просто <code>Ok</code> и <code>Err</code>.</p>
+
+        <p>Открытие файла — операция, которая может не удаться:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fs::File;
+
+fn main() {
+    let greeting_file_result = File::open("hello.txt");
+}</code></pre>
+
+        <p><code>File::open</code> возвращает <code>Result&lt;std::fs::File, std::io::Error&gt;</code>. При успехе внутри <code>Ok</code> лежит дескриптор файла, при неудаче — <code>Err</code> с причиной (нет файла, нет прав и т. п.). Обработаем оба случая через <code>match</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fs::File;
+
+fn main() {
+    let greeting_file_result = File::open("hello.txt");
+
+    let greeting_file = match greeting_file_result {
+        Ok(file) =&gt; file,
+        Err(error) =&gt; panic!("Problem opening the file: {error:?}"),
+    };
+}</code></pre>
+
+        <p>Если файла <code>hello.txt</code> нет, увидим:</p>
+
+        <pre data-lang="console" data-title="терминал"><code>thread 'main' (6018048) panicked at src/main.rs:8:23:
+Problem opening the file: Os { code: 2, kind: NotFound, message: "No such file or directory" }</code></pre>
+
+        <h3>Разные ошибки — разные действия</h3>
+        <p>Сейчас любая ошибка приводит к панике. Но если файла нет, разумнее создать его, а паниковать только по другим причинам (например, не хватает прав). У ошибки есть метод <code>kind()</code>, возвращающий <code>ErrorKind</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fs::File;
+use std::io::ErrorKind;
+
+fn main() {
+    let greeting_file_result = File::open("hello.txt");
+
+    let greeting_file = match greeting_file_result {
+        Ok(file) =&gt; file,
+        Err(error) =&gt; match error.kind() {
+            ErrorKind::NotFound =&gt; match File::create("hello.txt") {
+                Ok(fc) =&gt; fc,
+                Err(e) =&gt; panic!("Problem creating the file: {e:?}"),
+            },
+            _ =&gt; {
+                panic!("Problem opening the file: {error:?}");
+            }
+        },
+    };
+}</code></pre>
+
+        <p>Вложенных <code>match</code> получилось много. Позже, в главе 13, вы познакомитесь с замыканиями и методами вроде <code>unwrap_or_else</code>, которые делают то же самое компактнее. А пока — полезные сокращения.</p>
+
+        <h3><code>unwrap</code> и <code>expect</code></h3>
+        <p><code>unwrap</code> — это тот же <code>match</code>: для <code>Ok</code> вернуть значение, для <code>Err</code> — вызвать <code>panic!</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fs::File;
+
+fn main() {
+    let greeting_file = File::open("hello.txt").unwrap();
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>thread 'main' panicked at src/main.rs:4:49:
+called `Result::unwrap()` on an `Err` value: Os { code: 2, kind: NotFound, message: "No such file or directory" }</code></pre>
+
+        <p><code>expect</code> позволяет задать своё сообщение паники — так проще понять причину позже:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fs::File;
+
+fn main() {
+    let greeting_file = File::open("hello.txt")
+        .expect("hello.txt should be included in this project");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>thread 'main' panicked at src/main.rs:5:10:
+hello.txt should be included in this project: Os { code: 2, kind: NotFound, message: "No such file or directory" }</code></pre>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> <code>expect</code> вместо <code>unwrap</code></p>
+          <p>В качественном коде чаще выбирают <code>expect</code> и пишут причину, по которой успех гарантирован. Если предположение окажется неверным, сообщение даст подсказку при отладке.</p>
+        </div>
+
+        <h3>Пробрасываем ошибку выше</h3>
+        <p>Иногда решать, что делать с ошибкой, должна вызывающая сторона. Тогда ошибку возвращают из функции — это называют <strong>пробросом</strong> (propagating). Пример: функция читает имя пользователя из файла и возвращает результат чтения.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fs::File;
+use std::io::{self, Read};
+
+fn read_username_from_file() -&gt; Result&lt;String, io::Error&gt; {
+    let username_file_result = File::open("hello.txt");
+
+    let mut username_file = match username_file_result {
+        Ok(file) =&gt; file,
+        Err(e) =&gt; return Err(e),
+    };
+
+    let mut username = String::new();
+
+    match username_file.read_to_string(&amp;mut username) {
+        Ok(_) =&gt; Ok(username),
+        Err(e) =&gt; Err(e),
+    }
+}</code></pre>
+
+        <p>Сигнатура обещает <code>Result&lt;String, io::Error&gt;</code>: при успехе вызывающий получит имя пользователя, при любой из двух ошибок (<code>File::open</code> или <code>read_to_string</code>) — <code>Err</code> с <code>io::Error</code>. Обратите внимание на <code>return Err(e)</code> в первом <code>match</code> — это досрочный выход из функции.</p>
+
+        <h3>Оператор <code>?</code></h3>
+        <p>Проброс ошибок встречается так часто, что для него придумали оператор <code>?</code>. Тот же код с ним:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fs::File;
+use std::io::{self, Read};
+
+fn read_username_from_file() -&gt; Result&lt;String, io::Error&gt; {
+    let mut username_file = File::open("hello.txt")?;
+    let mut username = String::new();
+    username_file.read_to_string(&amp;mut username)?;
+    Ok(username)
+}</code></pre>
+
+        <p><code>?</code> после <code>Result</code> работает почти как разобранный выше <code>match</code>:</p>
+        <ul>
+          <li>Если значение — <code>Ok(v)</code>, выражение даёт <code>v</code>, и выполнение идёт дальше.</li>
+          <li>Если <code>Err(e)</code>, функция <strong>сразу возвращает</strong> <code>Err</code> вызывающему коду, будто написали <code>return Err(e)</code>.</li>
+        </ul>
+
+        <p>Но есть отличие: ошибка проходит через функцию <code>from</code> трейта <code>From</code> и конвертируется в тип ошибки из сигнатуры функции. Это позволяет функции с одним типом ошибки возвращать сбои из разных источников.</p>
+
+        <p><code>?</code> можно объединять с цепочками вызовов:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fs::File;
+use std::io::{self, Read};
+
+fn read_username_from_file() -&gt; Result&lt;String, io::Error&gt; {
+    let mut username = String::new();
+
+    File::open("hello.txt")?.read_to_string(&amp;mut username)?;
+
+    Ok(username)
+}</code></pre>
+
+        <p>А для чтения файла целиком в строку в стандартной библиотеке есть готовая функция:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::fs;
+use std::io;
+
+fn read_username_from_file() -&gt; Result&lt;String, io::Error&gt; {
+    fs::read_to_string("hello.txt")
+}</code></pre>
+
+        <h3>Где можно использовать <code>?</code></h3>
+        <p>Оператор <code>?</code> допустим только в функции, тип возврата которой совместим с типом значения. В <code>main</code> с возвратом <code>()</code> он не скомпилируется:</p>
+
+        <pre data-lang="rust" data-title="не скомпилируется"><code>use std::fs::File;
+
+fn main() {
+    let greeting_file = File::open("hello.txt")?;
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>error[E0277]: the `?` operator can only be used in a function that returns `Result` or `Option` (or another type that implements `FromResidual`)
+ --&gt; src/main.rs:4:48
+  |
+3 | fn main() {
+  | --------- this function should return `Result` or `Option` to accept `?`
+4 |     let greeting_file = File::open("hello.txt")?;
+  |                                                ^ cannot use the `?` operator in a function that returns `()`
+  |
+help: consider adding return type
+  |
+3 ~ fn main() -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt; {
+4 |     let greeting_file = File::open("hello.txt")?;
+5 +     Ok(())
+  |</code></pre>
+
+        <p>Два выхода: либо сменить тип возврата функции, либо обработать <code>Result</code> через <code>match</code> или методы. Кстати, <code>?</code> работает и с <code>Option&lt;T&gt;</code> — но только в функции, возвращающей <code>Option</code>:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>fn last_char_of_first_line(text: &amp;str) -&gt; Option&lt;char&gt; {
+    text.lines().next()?.chars().last()
+}
+
+fn main() {
+    assert_eq!(
+        last_char_of_first_line("Hello, world\nHow are you today?"),
+        Some('d')
+    );
+    assert_eq!(last_char_of_first_line(""), None);
+}</code></pre>
+
+        <p>Если текста нет, <code>next()</code> вернёт <code>None</code>, и <code>?</code> сразу завершит функцию. Если есть — извлечёт первую строку, у которой мы берём последний символ.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Не смешивайте <code>Result</code> и <code>Option</code></p>
+          <p><code>?</code> не конвертирует <code>Result</code> в <code>Option</code> и наоборот. Если нужно преобразование, используйте явные методы: <code>ok()</code> у <code>Result</code>, <code>ok_or()</code> у <code>Option</code>.</p>
+        </div>
+
+        <h3><code>main</code>, который возвращает <code>Result</code></h3>
+        <p><code>main</code> тоже может возвращать <code>Result</code>. Тогда <code>?</code> в нём разрешён:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>use std::error::Error;
+use std::fs::File;
+
+fn main() -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt; {
+    let greeting_file = File::open("hello.txt")?;
+
+    Ok(())
+}</code></pre>
+
+        <p><code>Box&lt;dyn Error&gt;</code> — трейт-объект (глава 18); пока его можно читать как «любая ошибка». С ним <code>?</code> может вернуть ошибку любого типа. Когда <code>main</code> возвращает <code>Ok(())</code>, код выхода — 0; когда <code>Err</code> — ненулевой, как принято в Unix и C. Подробности — в трейте <code>std::process::Termination</code>.</p>
+
+        <details class="quiz">
+          <summary>Чем <code>unwrap()</code> отличается от <code>expect("...")</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Оба возвращают значение из <code>Ok</code> и паникуют на <code>Err</code>. Но <code>expect</code> печатает ваше сообщение перед описанием ошибки, а <code>unwrap</code> — стандартное сообщение. С <code>expect</code> проще понять контекст.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что делает <code>?</code> после <code>File::open("hello.txt")</code> внутри функции, возвращающей <code>Result</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>При <code>Ok(file)</code> выражение даёт <code>file</code> и выполнение продолжается. При <code>Err(e)</code> функция немедленно возвращает <code>Err</code> с ошибкой, преобразованной через <code>From</code> к типу ошибки из сигнатуры функции.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>fn main() { File::open("hello.txt")?; }</code> не компилируется?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>main</code> возвращает <code>()</code>, а <code>?</code> предполагает досрочный возврат <code>Result</code> (или <code>Option</code>). Компилятор выдаёт <code>E0277</code>. Нужно либо изменить сигнатуру на <code>fn main() -&gt; Result&lt;(), Box&lt;dyn Error&gt;&gt;</code>, либо обработать результат через <code>match</code> / <code>unwrap</code> / <code>expect</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что вернёт <code>last_char_of_first_line("\nhi")</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>None</code>. Первая строка пустая, <code>next()</code> вернёт <code>Some("")</code>, <code>chars().last()</code> — <code>None</code>. Для <code>"\nhi"</code> первая строка — пустая, а не <code>"hi"</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="kogda-panic" data-keywords="когда panic когда Result правила обработки ошибок bad state инвариант контракт expect пример прототип тесты IpAddr parse unwrap_or_else валидация пользовательский тип Guess getter приватное поле проверка диапазона 1..100 типы гарантии u32 Option">Когда <code>panic!</code>, а когда <code>Result</code></h2>
+
+        <p>Итак, как выбирать? Если код паникует, восстановиться нельзя. Если возвращает <code>Result</code>, решение остаётся за вызывающим: он может обработать ошибку или сам вызвать <code>panic!</code>. Поэтому <strong>возврат <code>Result</code> — хороший вариант по умолчанию</strong> для функции, которая может завершиться неудачей.</p>
+
+        <p>Но из этого правила есть важные исключения.</p>
+
+        <h3>Примеры, прототипы и тесты</h3>
+        <ul>
+          <li><strong>Примеры.</strong> Подробная обработка ошибок делает пример менее наглядным. <code>unwrap</code> в примере — понятный плейсхолдер: «здесь будет ваша обработка».</li>
+          <li><strong>Прототипы.</strong> Пока вы проверяете идею, <code>unwrap</code> и <code>expect</code> оставляют явные метки, которые легко найти и заменить, когда придёт время делать код надёжным.</li>
+          <li><strong>Тесты.</strong> Если вызов в тесте не удался, тест должен упасть. <code>panic!</code> как раз и означает провал теста, поэтому <code>unwrap</code> и <code>expect</code> здесь уместны.</li>
+        </ul>
+
+        <h3>Когда вы знаете больше компилятора</h3>
+        <p>Бывает, что успех гарантирован логикой программы, но компилятор этого не видит. Тогда допустимо <code>expect</code> с объяснением:</p>
+
+        <pre data-lang="rust" data-title="пример"><code>use std::net::IpAddr;
+
+let home: IpAddr = "127.0.0.1"
+    .parse()
+    .expect("Hardcoded IP address should be valid");</code></pre>
+
+        <p><code>parse</code> возвращает <code>Result</code>, потому что в общем случае строка может быть невалидным адресом. Но здесь строка жёстко задана в коде и заведомо корректна. <code>expect</code> с комментарием-обоснованием — нормально. Если же адрес придёт от пользователя, нужна полноценная обработка ошибки.</p>
+
+        <h3>Правила выбора</h3>
+        <p>Паника уместна, если код оказался в <strong>неверном состоянии</strong> (bad state): сломано предположение, инвариант или контракт — например, передано противоречивое значение или значение отсутствует там, где должно быть. При этом желательно, чтобы выполнялось хотя бы одно из условий:</p>
+        <ul>
+          <li>состояние неожиданное, а не то, которое регулярно возникает (опечатка пользователя — ожидаема);</li>
+          <li>дальше код полагается на то, что этого состояния нет, а не проверяет его на каждом шагу;</li>
+          <li>тип не позволяет выразить это ограничение.</li>
+        </ul>
+
+        <p>Если пользователь библиотеки передал бессмысленные значения, лучше вернуть ошибку, чтобы он сам решил, что делать. Но если продолжение работы небезопасно или вредно — <code>panic!</code> уместнее: он немедленно сообщит о баге в вызывающем коде. Аналогично, если внешний код вернул невозможное состояние, которое вы не можете исправить, остаётся паника.</p>
+
+        <p>Когда же сбой <strong>ожидаем</strong> — например, парсер получил искажённые данные или HTTP-запрос вернул статус «слишком много запросов», — правильнее вернуть <code>Result</code>.</p>
+
+        <h3>Проверка контракта</h3>
+        <p>Если операция с неверными значениями может навредить пользователю, код должен проверить значения и запаниковать при нарушении. Это вопрос безопасности: работа с невалидными данными открывает уязвимости. Поэтому стандартная библиотека паникует при выходе за границы памяти — это самый частый пример.</p>
+
+        <p>У функций бывают <strong>контракты</strong>: их поведение гарантировано только при выполнении определённых требований к аргументам. Нарушение контракта — всегда ошибка вызывающей стороны, и обрабатывать её через <code>Result</code> обычно не нужно: вызывающему следует исправить код. Такие контракты, особенно если их нарушение ведёт к панике, описывают в документации API.</p>
+
+        <h3>Типы как проверка</h3>
+        <p>Проверять всё вручную утомительно. Но часто проверки берёт на себя система типов:</p>
+        <ul>
+          <li>Параметр типа <code>T</code> вместо <code>Option&lt;T&gt;</code> означает «значение точно есть» — не нужно обрабатывать <code>None</code>.</li>
+          <li>Параметр <code>u32</code> гарантирует, что число не отрицательное.</li>
+        </ul>
+
+        <p>Можно пойти дальше и создать собственный тип, который нельзя сконструировать с неверным значением. Вспомним игру из главы 2: пользователь вводил число от 1 до 100, но диапазон не проверялся. Добавим тип <code>Guess</code>:</p>
+
+        <pre data-lang="rust" data-title="src/guessing_game.rs"><code>pub struct Guess {
+    value: i32,
+}
+
+impl Guess {
+    pub fn new(value: i32) -&gt; Guess {
+        if value &lt; 1 || value &gt; 100 {
+            panic!("Guess value must be between 1 and 100, got {value}.");
+        }
+
+        Guess { value }
+    }
+
+    pub fn value(&amp;self) -&gt; i32 {
+        self.value
+    }
+}</code></pre>
+
+        <p>Как это работает:</p>
+        <ul>
+          <li>Поле <code>value</code> приватное. Снаружи <code>Guess</code> нельзя собрать через литерал структуры — только через <code>Guess::new</code>, который проверяет диапазон и паникует при нарушении контракта. Значит, <code>Guess</code> всегда содержит число от 1 до 100.</li>
+          <li>Метод <code>value(&amp;self) -&gt; i32</code> — геттер, он отдаёт число наружу. Без него поле было бы снаружи недоступно.</li>
+          <li>Функции, которые ждут число из диапазона, принимают <code>Guess</code>, а не <code>i32</code>, и не делают дополнительных проверок.</li>
+        </ul>
+
+        <p>Чтобы объявить модуль <code>guessing_game</code>, в <code>src/lib.rs</code> нужна строка <code>mod guessing_game;</code>; файл лежит в <code>src/guessing_game.rs</code> (о модулях — глава 7). Условия, при которых <code>Guess::new</code> может запаниковать, стоит описать в документации к функции.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Ситуация</th><th>Что выбрать</th><th>Почему</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Баг в коде, нарушен инвариант</td><td><code>panic!</code></td><td>Продолжать бессмысленно и опасно; вызывающий должен исправить код</td></tr>
+              <tr><td>Выход за границы, неверный индекс</td><td><code>panic!</code></td><td>Стандартная библиотека сама паникует ради безопасности</td></tr>
+              <tr><td>Пример, прототип, тест</td><td><code>unwrap</code> / <code>expect</code></td><td>Коротко и явно показывает, что ошибка не обработана</td></tr>
+              <tr><td>Файл не открылся, сеть недоступна, неверный ввод</td><td><code>Result</code></td><td>Сбой ожидаем, вызывающий может восстановиться</td></tr>
+              <tr><td>Нужно гарантировать диапазон значений</td><td>Свой тип-валидатор (<code>Guess</code>)</td><td>Неверное значение невозможно сконструировать</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="quiz">
+          <summary>Почему в тестах нормально использовать <code>unwrap()</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Потому что провал вызова в тесте должен приводить к провалу теста, а паника — это и есть способ пометить тест как неуспешный. Городить обработку ошибок в тесте обычно незачем.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Парсер получает повреждённые данные от пользователя. <code>panic!</code> или <code>Result</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>Result</code>: такие ошибки ожидаемы, и вызывающий код должен решить, что делать — сообщить пользователю, пропустить строку, остановить загрузку.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Зачем делать поле <code>Guess::value</code> приватным?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Чтобы снаружи нельзя было создать <code>Guess</code> в обход проверки или поменять значение на недопустимое. Единственный путь — <code>Guess::new</code>, который гарантирует диапазон 1–100.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Может ли функция, принимающая <code>Guess</code>, быть уверена, что число в диапазоне 1–100?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Да. <code>Guess</code> нельзя получить иначе, чем через <code>Guess::new</code>, а тот паникует при значении вне диапазона и не возвращает недопустимый экземпляр. Проверки в каждом потребителе не нужны.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li><code>panic!</code> останавливает программу. По умолчанию стек разворачивается; <code>panic = 'abort'</code> в профиле Cargo отключает очистку. <code>RUST_BACKTRACE=1</code> печатает стек вызовов — ищите в нём первый кадр из своих файлов.</li>
+            <li><code>Result&lt;T, E&gt;</code> — это <code>Ok(T)</code> или <code>Err(E)</code>. Обработка через <code>match</code> заставляет рассмотреть оба варианта. <code>unwrap</code> и <code>expect</code> паникуют на <code>Err</code>; <code>expect</code> с осмысленным текстом предпочтительнее.</li>
+            <li><code>?</code> досрочно возвращает ошибку, конвертируя её через <code>From</code> к типу ошибки функции. Он допустим только в функциях, возвращающих <code>Result</code>, <code>Option</code> или тип, реализующий <code>FromResidual</code>. <code>Result</code> и <code>Option</code> между собой <code>?</code> не смешивает.</li>
+            <li><code>main</code> может вернуть <code>Result&lt;(), Box&lt;dyn Error&gt;&gt;</code>. Тогда <code>Ok(())</code> означает успешный выход с кодом 0, а <code>Err</code> — ненулевой код.</li>
+            <li>Ожидаемые сбои (файлы, сеть, ввод) → <code>Result</code>. Баги, нарушенные контракты и невозможные состояния → <code>panic!</code>. В примерах, прототипах и тестах допустимы <code>unwrap</code>/<code>expect</code>.</li>
+            <li>Типы помогают избегать проверок: <code>T</code> вместо <code>Option&lt;T&gt;</code>, <code>u32</code> вместо <code>i32</code>, собственный тип вроде <code>Guess</code> с приватным полем и проверяющим конструктором.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Вы уже видели обобщённые типы в <code>Option&lt;T&gt;</code> и <code>Result&lt;T, E&gt;</code>. Пора разобраться, как <strong>обобщения</strong> работают, что такое <strong>трейты</strong> и зачем нужны <strong>времена жизни</strong> — этому посвящена глава 10.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch09-00-error-handling.html" target="_blank" rel="noopener">The Rust Programming Language, глава 9</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>
