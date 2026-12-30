@@ -328,7 +328,7 @@
   if(codeBox){
     const fmt=n=>typeof n==="number"?new Intl.NumberFormat("ru-RU").format(n):"—";
     const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-    fetch("https://raw.githubusercontent.com/ynubo/ynubo/code/data/code.json")
+    fetch("https://raw.githubusercontent.com/ynubo/ynubo/code/data/code.json?v="+Date.now())
       .then(r=>r.ok?r.json():null).then(d=>{
         if(!d||d.error) return;
         const put=(k,v)=>{
