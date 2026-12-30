@@ -1,0 +1,1015 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Глава 19. Шаблоны и сопоставление с образцом — Rust понятно</title>
+  <meta name="description" content="Шаблоны (patterns) в Rust: где их можно использовать — match, if let, while let, for, let и параметры функций; опровержимые и неопровержимые шаблоны; весь синтаксис: литералы, |, ..=, деструктуризация, _, .., ref, match ergonomics, match guards и @-привязки.">
+  <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../assets/style.css">
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem('rb-ru:theme');
+        if (t !== '"dark"' && t !== '"light"') {
+          t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? '"dark"' : '"light"';
+        }
+        document.documentElement.setAttribute('data-theme', JSON.parse(t));
+        var f = parseFloat(JSON.parse(localStorage.getItem('rb-ru:font') || '1'));
+        if (f >= 0.9 && f <= 1.3) document.documentElement.style.setProperty('--font-scale', f);
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body data-root="../" data-chapter="19-patterns">
+  <a class="skip-link" href="#content">Перейти к содержанию</a>
+
+  <aside class="sidebar" id="sidebar" aria-label="Оглавление книги"></aside>
+
+  <div class="page">
+    <header class="topbar">
+      <button class="nav-toggle" id="nav-toggle" type="button" aria-label="Открыть оглавление" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <a class="brand topbar-brand" href="../index.html" aria-label="Rust понятно — на главную">
+        <span class="brand-mark" aria-hidden="true">R</span><span>Rust понятно</span>
+      </a>
+      <button class="search-trigger" id="search-trigger" type="button" aria-label="Поиск по книге">
+        <span aria-hidden="true">🔍</span>
+        <span class="search-label">Поиск по книге…</span>
+        <kbd>Ctrl K</kbd>
+      </button>
+      <div class="topbar-actions">
+        <div class="font-controls" role="group" aria-label="Размер текста">
+          <button type="button" data-font="dec" aria-label="Уменьшить размер текста" title="Меньше текст">A−</button>
+          <button type="button" data-font="inc" aria-label="Увеличить размер текста" title="Больше текст">A+</button>
+        </div>
+        <button class="icon-btn" type="button" data-theme-toggle aria-label="Переключить тему" title="Светлая / тёмная тема">🌙</button>
+      </div>
+    </header>
+
+    <main id="content" class="chapter-wrap">
+      <nav class="breadcrumbs" aria-label="Навигация">
+        <a href="../index.html">Оглавление</a>
+        <span aria-hidden="true">/</span>
+        <span>Глава 19</span>
+      </nav>
+
+      <article class="prose">
+        <header class="chapter-head">
+          <div class="chapter-kicker">Глава 19 <span class="dot"></span> 3-е издание <span class="dot"></span> ~46 мин</div>
+          <h1>Шаблоны и сопоставление с образцом</h1>
+          <p class="lead">Шаблоны (patterns) — это особый синтаксис Rust, который сравнивает значение со «формой» данных: литералом, именем, перечислением, структурой или кортежем. Вы уже пользовались ими в <code>match</code>, <code>if let</code> и даже в обычном <code>let</code>, возможно, не замечая этого. В этой главе мы соберём все места, где шаблоны допустимы, разберёмся, чем опровержимый шаблон отличается от неопровержимого, и пройдёмся по всему синтаксису — от <code>_</code> и <code>..</code> до <code>ref</code>, match guards и <code>@</code>-привязок.</p>
+          <div class="chapter-meta">
+            <span class="chip">📖 46 мин чтения</span>
+            <span class="chip">Уровень: продвинутый</span>
+            <button class="read-btn" id="mark-read" type="button" aria-pressed="false">Отметить прочитанной</button>
+          </div>
+        </header>
+
+        <div class="callout summary">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📌</span> Коротко</p>
+          <ul>
+            <li><strong>Шаблон</strong> (pattern) — это конструкция, которая описывает форму значения и, если форма совпала, привязывает части значения к переменным. Простейшие примеры: <code>x</code>, <code>42</code>, <code>(a, b)</code>, <code>Some(v)</code>.</li>
+            <li>Шаблоны работают в ветках <code>match</code>, в <code>if let</code> и <code>while let</code>, в <code>let</code> и <code>let...else</code>, в заголовке цикла <code>for</code>, в параметрах функций и замыканий.</li>
+            <li><strong>Неопровержимый</strong> (irrefutable) шаблон совпадает с любым значением своего типа — например, <code>x</code> или <code>(a, b)</code> для кортежа из двух элементов. <strong>Опровержимый</strong> (refutable) шаблон может не совпасть: <code>Some(x)</code>, <code>1..=5</code>, <code>Ok(v)</code>.</li>
+            <li><code>let</code>, <code>for</code> и параметры функций принимают только неопровержимые шаблоны. <code>if let</code>, <code>while let</code> и <code>let...else</code> рассчитаны на опровержимые, а <code>match</code> требует полноты (exhaustiveness): ветки должны покрывать все возможности.</li>
+            <li>Синтаксис богат: литералы, именованные переменные с затенением (shadowing), несколько шаблонов через <code>|</code>, включающие диапазоны <code>..=</code>, деструктуризация структур, перечислений, кортежей, массивов и ссылок.</li>
+            <li>Ненужные части значения отбрасывают через <code>_</code> (ничего не привязывает) или <code>..</code> (игнорирует остаток). Имя вида <code>_x</code>, наоборот, привязывает значение и может переместить его.</li>
+            <li>По умолчанию сопоставление с <code>&amp;T</code> или <code>&amp;mut T</code> само заимствует поля — это <strong>match ergonomics</strong>. Явные <code>ref</code> и <code>ref mut</code> остались для явного заимствования, но в редакции 2024 внутри неявно заимствующих шаблонов запрещены.</li>
+            <li><strong>Match guard</strong> — дополнительное условие <code>if</code> после шаблона в ветке <code>match</code>. Оно позволяет сравнивать с внешними переменными и проверять то, что нельзя выразить формой.</li>
+            <li><strong><code>@</code>-привязка</strong> (<code>id @ 3..=7</code>) одновременно проверяет значение на соответствие шаблону и сохраняет его в переменную.</li>
+          </ul>
+        </div>
+
+        <!-- ============================================================ -->
+        <h2 id="gde-shablony" data-keywords="где можно использовать шаблоны patterns match arms if let else if let while let for let параметры функций function parameters замыкания closures деструктуризация destructuring E0308 исчерпывающий exhaustive catch-all">Где можно использовать шаблоны</h2>
+
+        <p>Шаблоны встречаются в Rust гораздо чаще, чем кажется. Каждый раз, когда вы пишете <code>let x = 5;</code> или перебираете коллекцию циклом <code>for</code>, вы имеете дело с шаблоном — просто очень простым. Давайте перечислим все места, где шаблон допустим, и посмотрим, что он там делает.</p>
+
+        <ul>
+          <li><strong>Ветки <code>match</code>.</strong> Шаблон стоит слева от <code>=&gt;</code> и решает, выполнится ли ветка.</li>
+          <li><strong><code>let</code> и <code>let...else</code>.</strong> Между <code>let</code> и <code>=</code> находится шаблон.</li>
+          <li><strong><code>if let</code> и <code>while let</code>.</strong> Шаблон после <code>let</code> проверяется в условии.</li>
+          <li><strong>Цикл <code>for</code>.</strong> Значение сразу после ключевого слова <code>for</code> — это шаблон.</li>
+          <li><strong>Параметры функций и замыканий.</strong> Имя параметра — тоже шаблон, и его можно усложнить, например до кортежа.</li>
+        </ul>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: шаблон (pattern)</p>
+          <p>Синтаксическая конструкция, которая сопоставляется со значением и при совпадении привязывает его части к переменным. Шаблон — не выражение: у него нет «значения-результата», он либо совпадает, либо нет. В документации и сообщениях компилятора шаблоны часто называют <em>patterns</em>, а сами переменные внутри шаблона — <em>bindings</em> (привязками).</p>
+        </div>
+
+        <h3>Ветки match</h3>
+        <p>Формально выражение <code>match</code> состоит из ключевого слова <code>match</code>, значения для проверки и одной или нескольких веток. Каждая ветка — это шаблон и выражение, которое выполняется при совпадении:</p>
+
+        <pre data-lang="rust" data-title="форма выражения match"><code>match ЗНАЧЕНИЕ {
+    ШАБЛОН =&gt; ВЫРАЖЕНИЕ,
+    ШАБЛОН =&gt; ВЫРАЖЕНИЕ,
+    ШАБЛОН =&gt; ВЫРАЖЕНИЕ,
+}</code></pre>
+
+        <p>Например, вот <code>match</code> из главы 6, который разбирает <code>Option&lt;i32&gt;</code> в переменной <code>x</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = Some(5);
+
+    let y = match x {
+        None =&gt; None,
+        Some(i) =&gt; Some(i + 1),
+    };
+
+    println!("{y:?}");
+}</code></pre>
+
+        <p>Шаблоны здесь — это <code>None</code> и <code>Some(i)</code> слева от стрелок. <code>i</code> не сравнивается с каким-то конкретным числом: оно привязывает содержимое <code>Some</code> и становится доступно в выражении справа.</p>
+
+        <p>От <code>match</code> требуется <strong>исчерпываемость</strong> (exhaustiveness): все возможные значения проверяемого типа должны быть покрыты. Один из способов закрыть остаток — последняя ветка с универсальным шаблоном. Имя переменной совпадёт с чем угодно, а <code>_</code> совпадёт с чем угодно, но ничего не привяжет.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = 7;
+
+    match x {
+        1 =&gt; println!("один"),
+        2 =&gt; println!("два"),
+        _ =&gt; println!("что-то другое"),
+    }
+}</code></pre>
+
+        <p>Если убрать ветку <code>_</code>, компилятор откажется собирать программу и перечислит непокрытые значения. Подробнее об исчерпываемости и о том, что будет с опровержимыми шаблонами, мы поговорим в следующем разделе.</p>
+
+        <h3>Оператор let</h3>
+        <p>В операторе <code>let</code> слева от знака равенства стоит шаблон. Формально он выглядит так:</p>
+
+        <pre data-lang="rust" data-title="форма оператора let"><code>let ШАБЛОН = ВЫРАЖЕНИЕ;</code></pre>
+
+        <p>В записи <code>let x = 5;</code> имя <code>x</code> — простейший шаблон, который означает «привяжи сюда всё, что пришло справа». Но шаблон может быть и составным: например, кортеж из трёх имён одновременно создаёт три переменные.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let (x, y, z) = (1, 2, 3);
+
+    println!("x = {x}, y = {y}, z = {z}");
+}</code></pre>
+
+        <p>Rust сравнивает значение <code>(1, 2, 3)</code> с шаблоном <code>(x, y, z)</code>, видит, что количество элементов совпадает, и привязывает <code>1</code> к <code>x</code>, <code>2</code> к <code>y</code>, <code>3</code> к <code>z</code>. Шаблон можно представлять как три вложенных шаблона-переменных внутри одного шаблона-кортежа.</p>
+
+        <p>Если число элементов не совпадёт, типы окажутся несовместимыми, и компилятор сообщит об ошибке:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — не скомпилируется"><code>fn main() {
+    let (x, y) = (1, 2, 3);
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling patterns v0.1.0 (/home/ynubo/project/patterns)
+error[E0308]: mismatched types
+ --&gt; src/main.rs:2:9
+  |
+2 |     let (x, y) = (1, 2, 3);
+  |         ^^^^^^   --------- this expression has type `({integer}, {integer}, {integer})`
+  |         |
+  |         expected a tuple with 3 elements, found one with 2 elements
+  |
+  = note: expected tuple `({integer}, {integer}, {integer})`
+             found tuple `(_, _)`
+
+For more information about this error, try `rustc --explain E0308`.
+error: could not compile `patterns` (bin "patterns") due to 1 previous error</code></pre>
+
+        <p>Чтобы исправить код, достаточно убрать лишнюю переменную или проигнорировать ненужный элемент через <code>_</code> либо <code>..</code> — вернёмся к этому в разделе о синтаксисе.</p>
+
+        <h3>Условные выражения if let</h3>
+        <p><code>if let</code> — короткая альтернатива <code>match</code>, когда интересен только один вариант. В отличие от <code>match</code>, у <code>if let</code> может быть ветка <code>else</code>, а вместе с <code>else if</code> и <code>else if let</code> получается цепочка проверок, которые не обязаны относиться к одному и тому же значению.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let favorite_color: Option&lt;&amp;str&gt; = None;
+    let is_tuesday = false;
+    let age: Result&lt;u8, _&gt; = "34".parse();
+
+    if let Some(color) = favorite_color {
+        println!("Using your favorite color, {color}, as the background");
+    } else if is_tuesday {
+        println!("Tuesday is green day!");
+    } else if let Ok(age) = age {
+        if age &gt; 30 {
+            println!("Using purple as the background color");
+        } else {
+            println!("Using orange as the background color");
+        }
+    } else {
+        println!("Using blue as the background color");
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Using purple as the background color</code></pre>
+
+        <p>Здесь проверяются три независимые вещи: наличие любимого цвета, день недели и возраст, разобранный из строки. Если любимый цвет не задан, а сегодня не вторник, то срабатывает <code>else if let Ok(age) = age</code>: шаблон <code>Ok(age)</code> затеняет внешнюю переменную <code>age</code> новым значением внутри блока.</p>
+
+        <p>Именно из-за этого затенения нельзя написать <code>if let Ok(age) = age &amp;&amp; age &gt; 30</code>: новое <code>age</code> ещё не существует, пока не начался блок. Условие <code>age &gt; 30</code> приходится вкладывать внутрь.</p>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Заметьте: if let не проверяет полноту</p>
+          <p>Если забыть последний <code>else</code>, компилятор не предупредит о непокрытых случаях — в отличие от <code>match</code>. <code>if let</code> создан для ситуации «нас интересует один вариант, остальное неважно», и за логическую полноту здесь отвечает программист.</p>
+        </div>
+
+        <h3>Условные циклы while let</h3>
+        <p><code>while let</code> повторяет тело цикла, пока шаблон продолжает совпадать. Типичный пример — чтение сообщений из канала, пока отправитель не отключился:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let (tx, rx) = std::sync::mpsc::channel();
+
+    std::thread::spawn(move || {
+        for val in [1, 2, 3] {
+            tx.send(val).unwrap();
+        }
+    });
+
+    while let Ok(value) = rx.recv() {
+        println!("{value}");
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+1
+2
+3</code></pre>
+
+        <p>Метод <code>recv</code> возвращает <code>Ok(value)</code>, пока есть сообщения, а когда все отправители закрыты и очередь пуста — <code>Err</code>. Шаблон <code>Ok(value)</code> перестаёт совпадать, и цикл завершается без ручной проверки ошибки.</p>
+
+        <h3>Циклы for</h3>
+        <p>В цикле <code>for x in y</code> часть <code>x</code> — это шаблон. Его можно усложнить и прямо в заголовке цикла разобрать кортеж, который возвращает итератор:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let v = vec!['a', 'b', 'c'];
+
+    for (index, value) in v.iter().enumerate() {
+        println!("{value} is at index {index}");
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+a is at index 0
+b is at index 1
+c is at index 2</code></pre>
+
+        <p><code>enumerate</code> превращает каждый элемент в пару «индекс, значение». Шаблон <code>(index, value)</code> разбирает эту пару, поэтому в теле цикла сразу доступны обе переменные.</p>
+
+        <h3>Параметры функций и замыканий</h3>
+        <p>Имя параметра функции — тоже шаблон. Если функция принимает кортеж, его можно деструктурировать прямо в сигнатуре:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn print_coordinates(&amp;(x, y): &amp;(i32, i32)) {
+    println!("Current location: ({x}, {y})");
+}
+
+fn main() {
+    let point = (3, 5);
+    print_coordinates(&amp;point);
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Current location: (3, 5)</code></pre>
+
+        <p>Значение <code>&amp;(3, 5)</code> сопоставляется с шаблоном <code>&amp;(x, y)</code>, поэтому <code>x</code> получает <code>3</code>, а <code>y</code> — <code>5</code>. В параметрах замыканий допустимы те же шаблоны, что и в параметрах функций, — замыкания устроены похоже.</p>
+
+        <details class="quiz">
+          <summary>Чем <code>match</code> отличается от <code>if let</code> с точки зрения проверки полноты?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>match</code> обязан быть исчерпывающим: компилятор проверяет, что шаблоны покрывают все возможные значения типа. <code>if let</code> проверяет ровно один шаблон и о непокрытых случаях не предупреждает — поэтому ему обычно добавляют <code>else</code>, если остальные случаи важны.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>let (x, y) = (1, 2, 3);</code> не компилируется и как это исправить?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Шаблон слева ожидает кортеж из двух элементов, а справа кортеж из трёх — возникает <code>E0308: mismatched types</code>: <code>expected a tuple with 3 elements, found one with 2 elements</code>. Исправление: <code>let (x, y, _) = (1, 2, 3);</code> или <code>let (x, y, ..) = (1, 2, 3);</code>, либо добавить третью переменную.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему цикл <code>while let Ok(value) = rx.recv()</code> завершается, когда отправитель отключается?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Когда все отправители закрыты и сообщений больше нет, <code>recv()</code> возвращает <code>Err</code>. Шаблон <code>Ok(value)</code> опровержимый и с <code>Err</code> не совпадает, поэтому условие <code>while let</code> становится ложным и цикл останавливается. Ошибку при этом не нужно обрабатывать вручную.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Что выведет вызов <code>print_coordinates(&amp;(3, 5))</code> для функции <code>fn print_coordinates(&amp;(x, y): &amp;(i32, i32))</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>Current location: (3, 5)</code>. Шаблон <code>&amp;(x, y)</code> разбирает ссылку на кортеж: <code>x</code> становится <code>3</code>, <code>y</code> — <code>5</code>. Ссылка при этом остаётся заимствованием, а не перемещением значения.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="operezhimye" data-keywords="опровержимые шаблоны refutable неопровержимые irrefutable E0005 let...else let else unreachable else clause irrefutable_let_patterns match exhaustiveness полнота шаблона">Опровержимые и неопровержимые шаблоны</h2>
+
+        <p>Шаблоны делятся на два вида по тому, могут ли они не совпасть. <strong>Неопровержимый</strong> (irrefutable) шаблон совпадает с любым возможным значением своего типа, а <strong>опровержимый</strong> (refutable) — только с некоторыми. Например, <code>x</code> в <code>let x = 5;</code> неопровержим: именованная переменная примет что угодно. А <code>Some(x)</code> в <code>if let Some(x) = a_value</code> опровержим: если в <code>a_value</code> лежит <code>None</code>, совпадения не будет.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Свойство</th><th>Неопровержимый (irrefutable)</th><th>Опровержимый (refutable)</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Совпадает со значением</td><td>Всегда, для любого значения своего типа</td><td>Не всегда: для части значений может не совпасть</td></tr>
+              <tr><td>Примеры</td><td><code>x</code>, <code>_</code>, <code>(a, b)</code>, <code>Point { x, y }</code>, <code>&amp;v</code></td><td><code>Some(x)</code>, <code>Ok(v)</code>, <code>None</code>, <code>1</code>, <code>1..=5</code>, <code>Message::Quit</code></td></tr>
+              <tr><td>Где обязателен</td><td><code>let</code>, <code>for</code>, параметры функций и замыканий</td><td>Ветки <code>match</code> (кроме, возможно, последней)</td></tr>
+              <tr><td>Где допустим</td><td>Везде, но в <code>if let</code> / <code>while let</code> / <code>let...else</code> вызывает предупреждение</td><td><code>if let</code>, <code>while let</code>, <code>match</code>, <code>let...else</code></td></tr>
+              <tr><td>Смысл</td><td>«Форма гарантированно такая, разбираем без проверки»</td><td>«Проверяем условие; при неудаче идём дальше или выходим»</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout analogy">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🪪</span> Аналогия: пропускной пункт</p>
+          <p>Неопровержимый шаблон — как пропуск на входе в здание, который подходит любому посетителю: охранник даже не смотрит на имя. Опровержимый — как приглашение на конкретную вечеринку: гостя с другой фамилией развернут. Там, где после несовпадения нечего делать (<code>let</code>, параметр функции, <code>for</code>), приглашение с проверкой бессмысленно — значение уже пришло, и программа не знает, что с ним делать дальше.</p>
+        </div>
+
+        <h3>Где какой шаблон обязателен</h3>
+        <p>Параметры функций, оператор <code>let</code> и циклы <code>for</code> принимают только неопровержимые шаблоны: если бы шаблон не совпал, программе некуда было бы деваться. А <code>if let</code>, <code>while let</code> и <code>let...else</code> рассчитаны как раз на возможную неудачу и принимают опровержимые шаблоны.</p>
+
+        <p>Любопытно, что <code>if let</code> и <code>let...else</code> не запрещают неопровержимый шаблон, но компилятор предупреждает: ветка <code>else</code> окажется недостижимой, а сама конструкция теряет смысл. Ветки <code>match</code>, наоборот, должны быть опровержимыми — иначе они перехватят всё, и следующие ветки станут недостижимыми. Исключение — последняя ветка, которая как раз должна покрыть остаток неопровержимым шаблоном вроде <code>_</code> или имени переменной.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Ошибка E0005: опровержимый шаблон там, где нужен неопровержимый</p>
+          <p>Если попытаться использовать <code>Some(x)</code> в <code>let</code>, компилятор выдает <code>error[E0005]: refutable pattern in local binding</code>. Это одна из самых полезных ошибок: она прямо подсказывает, что шаблон может не совпасть и что стоит взять <code>let...else</code>, <code>if let</code> или <code>match</code>.</p>
+        </div>
+
+        <p>Посмотрим на проблему в коде. Здесь <code>some_option_value</code> может оказаться <code>None</code>, и тогда шаблону <code>Some(x)</code> не с чем совпасть:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — не скомпилируется"><code>fn main() {
+    let some_option_value: Option&lt;i32&gt; = None;
+    let Some(x) = some_option_value;
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling patterns v0.1.0 (/home/ynubo/project/patterns)
+error[E0005]: refutable pattern in local binding
+ --&gt; src/main.rs:3:9
+  |
+3 |     let Some(x) = some_option_value;
+  |         ^^^^^^^ pattern `None` not covered
+  |
+  = note: `let` bindings require an "irrefutable pattern", like a `struct` or an `enum` with only one variant
+  = note: for more information, visit https://doc.rust-lang.org/book/ch19-02-refutability.html
+  = note: the matched value is of type `Option&lt;i32&gt;`
+help: you might want to use `let...else` to handle the variant that isn't matched
+  |
+3 |     let Some(x) = some_option_value else { todo!() };
+  |                                     ++++++++++++++++
+
+For more information about this error, try `rustc --explain E0005`.
+error: could not compile `patterns` (bin "patterns") due to 1 previous error</code></pre>
+
+        <p>Компилятор не зря говорит, что шаблон <code>None</code> не покрыт: <code>let</code> не умеет обрабатывать несовпадение. Исправить код можно с помощью <code>let...else</code> — если шаблон не совпал, выполняется блок после <code>else</code>, который обязан завершить текущую функцию или иным образом не продолжать выполнение (например, через <code>return</code>, <code>break</code> или <code>panic!</code>).</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let some_option_value: Option&lt;i32&gt; = None;
+    let Some(x) = some_option_value else {
+        return;
+    };
+
+    println!("{x}");
+}</code></pre>
+
+        <p>Теперь код компилируется: при <code>None</code> выполняется <code>return</code>, а переменная <code>x</code> существует только в ветке успеха. Если же подставить в <code>let...else</code> заведомо неопровержимый шаблон, компилятор предупредит, что блок <code>else</code> никогда не выполнится:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — предупреждение"><code>fn main() {
+    let x = 5 else {
+        return;
+    };
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling patterns v0.1.0 (/home/ynubo/project/patterns)
+warning: unreachable `else` clause
+ --&gt; src/main.rs:2:15
+  |
+2 |     let x = 5 else {
+  |     --------- ^^^^
+  |     |
+  |     assigning to binding pattern will always succeed
+  |
+  = note: this pattern always matches, so the else clause is unreachable
+  = note: `#[warn(irrefutable_let_patterns)]` on by default
+
+warning: `patterns` (bin "patterns") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.39s
+     Running `target/debug/patterns`</code></pre>
+
+        <div class="callout pitfall">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🕳️</span> Ловушка: let...else требует расходящийся блок</p>
+          <p>Блок после <code>else</code> в <code>let...else</code> должен иметь тип <code>!</code> (never), то есть не завершаться обычным образом. Нельзя написать <code>let Some(x) = opt else { println!("пусто"); };</code> — компилятор потребует <code>return</code>, <code>break</code>, <code>continue</code>, <code>panic!</code> или вызов функции, возвращающей <code>!</code>. Иначе после блока <code>else</code> управление пошло бы дальше с непривязанным <code>x</code>.</p>
+        </div>
+
+        <p>В целом различать опровержимость приходится не каждый день, но понимать её важно: почти все ошибки про «refutable pattern» и «irrefutable pattern» лечатся заменой конструкции (<code>let</code> на <code>let...else</code> или <code>match</code>) либо изменением самого шаблона.</p>
+
+        <details class="quiz">
+          <summary>Почему <code>let Some(x) = some_option_value;</code> не компилируется и как исправить?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>Some(x)</code> — опровержимый шаблон, а <code>let</code> требует неопровержимый, поэтому возникает <code>E0005: refutable pattern in local binding</code>. Варианты исправления: <code>let Some(x) = some_option_value else { return; };</code>, <code>if let Some(x) = some_option_value { ... }</code> или <code>match</code> с ветками для <code>Some</code> и <code>None</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему <code>let x = 5 else { return; };</code> выдаёт предупреждение?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Шаблон <code>x</code> неопровержим — он совпадает всегда, поэтому блок <code>else</code> недостижим. Компилятор выдаёт <code>warning: unreachable `else` clause</code> с пояснением <code>assigning to binding pattern will always succeed</code>. Если запасного плана нет, нужен обычный <code>let x = 5;</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>В каких конструкциях допустим опровержимый шаблон, а в каких — только неопровержимый?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Только неопровержимый: <code>let</code>, <code>for</code>, параметры функций и замыканий. Опровержимый (и, с предупреждением, неопровержимый) — в <code>if let</code>, <code>while let</code> и <code>let...else</code>. В <code>match</code> ветки обычно опровержимые, а последняя может быть неопровержимой и закрывать остаток; <code>match</code> с единственной неопровержимой веткой компилируется, но проще заменить его на <code>let</code>.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <h2 id="sintaksis-shablonov" data-keywords="синтаксис шаблонов pattern syntax литералы литералы литералы named variables затенение shadowing or pattern | диапазоны ..= inclusive range деструктуризация structs enums tuples arrays деструктуризация ссылок _ .. ref ref mut match ergonomics match guards @ bindings">Синтаксис шаблонов</h2>
+
+        <p>Теперь соберём в одном месте весь синтаксис, допустимый в шаблонах, и разберём, зачем каждый элемент нужен. Большая часть примеров — это ветки <code>match</code>, но почти всё то же самое работает в <code>let</code>, <code>if let</code>, <code>while let</code>, <code>for</code> и параметрах функций, если шаблон неопровержим или конструкция допускает опровержимые шаблоны.</p>
+
+        <h3>Литералы</h3>
+        <p>Шаблон может быть конкретным значением: числом, символом, строкой, <code>bool</code>. Ветка сработает, только если значение в точности равно литералу.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = 1;
+
+    match x {
+        1 =&gt; println!("one"),
+        2 =&gt; println!("two"),
+        3 =&gt; println!("three"),
+        _ =&gt; println!("anything"),
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+one</code></pre>
+
+        <p>Ветка <code>_</code> нужна, потому что без неё <code>match</code> не был бы исчерпывающим: остались бы, например, <code>0</code>, <code>4</code> и все остальные числа <code>i32</code>. Литералы удобны, когда реакция нужна лишь на несколько конкретных значений.</p>
+
+        <h3>Именованные переменные и затенение</h3>
+        <p>Имя переменной — неопровержимый шаблон, который совпадает с любым значением. Но в <code>match</code>, <code>if let</code> и <code>while let</code> шаблон создаёт новую область видимости, поэтому переменная из шаблона <strong>затеняет</strong> (shadowing) внешнюю переменную с тем же именем. Посмотрите на пример и попробуйте угадать вывод до запуска:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = Some(5);
+    let y = 10;
+
+    match x {
+        Some(50) =&gt; println!("Got 50"),
+        Some(y) =&gt; println!("Matched, y = {y}"),
+        _ =&gt; println!("Default case, x = {x:?}"),
+    }
+
+    println!("at the end: x = {x:?}, y = {y}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Matched, y = 5
+at the end: x = Some(5), y = 10</code></pre>
+
+        <p>Первая ветка не совпадает: внутри <code>Some</code> лежит <code>5</code>, а не <code>50</code>. Во второй ветке шаблон <code>Some(y)</code> создаёт новую переменную <code>y</code>, которая затеняет внешнюю <code>y = 10</code> и привязывает <code>5</code>. После завершения <code>match</code> область видимости шаблона заканчивается, и последний <code>println!</code> снова видит внешнюю <code>y</code>.</p>
+
+        <p>Если нужно сравнить содержимое с внешней переменной, а не затенять её, используют match guard — к нему мы вернёмся ниже. Для этого в шаблоне дают новое имя, например <code>Some(n) if n == y</code>.</p>
+
+        <h3>Несколько шаблонов и диапазоны значений</h3>
+        <p>Оператор <code>|</code> (pattern or) позволяет перечислить несколько шаблонов в одной ветке. Ветка выполнится, если совпадёт хотя бы один из них.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = 1;
+
+    match x {
+        1 | 2 =&gt; println!("one or two"),
+        3 =&gt; println!("three"),
+        _ =&gt; println!("anything"),
+    }
+}</code></pre>
+
+        <p>Синтаксис <code>..=</code> задаёт включающий диапазон (inclusive range): совпадением считается любое значение от левой границы до правой включительно. Для <code>1..=5</code> это <code>1</code>, <code>2</code>, <code>3</code>, <code>4</code> и <code>5</code>.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = 5;
+
+    match x {
+        1..=5 =&gt; println!("one through five"),
+        _ =&gt; println!("something else"),
+    }
+}</code></pre>
+
+        <p>Диапазон короче, чем перечисление <code>1 | 2 | 3 | 4 | 5</code>, особенно если границы большие. Компилятор проверяет, что диапазон не пуст, а разрешены они только для чисел и символов <code>char</code> — только для них Rust умеет определить пустоту на этапе компиляции.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = 'c';
+
+    match x {
+        'a'..='j' =&gt; println!("early ASCII letter"),
+        'k'..='z' =&gt; println!("late ASCII letter"),
+        _ =&gt; println!("something else"),
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+early ASCII letter</code></pre>
+
+        <h3>Деструктуризация структур</h3>
+        <p>Шаблон для структуры повторяет её форму: имя структуры и поля в фигурных скобках. Имена переменных не обязаны совпадать с именами полей, но обычно их оставляют такими же, и для этого есть сокращённая запись.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Point {
+    x: i32,
+    y: i32,
+}
+
+fn main() {
+    let p = Point { x: 0, y: 7 };
+
+    let Point { x: a, y: b } = p;
+    assert_eq!(0, a);
+    assert_eq!(7, b);
+
+    let Point { x, y } = Point { x: 3, y: 4 };
+    println!("x = {x}, y = {y}");
+}</code></pre>
+
+        <p>Запись <code>x: a</code> означает «поле <code>x</code> привязать к переменной <code>a</code>», а <code>x</code> в сокращённой форме — то же самое, что <code>x: x</code>. Сокращение особенно удобно, когда полей много.</p>
+
+        <p>Вместо переменной для поля можно указать литерал или диапазон — тогда поле не просто привязывается, а проверяется. Следующий <code>match</code> разделяет точки на лежащие на оси <code>x</code> (<code>y == 0</code>), на оси <code>y</code> (<code>x == 0</code>) и на остальные:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>struct Point {
+    x: i32,
+    y: i32,
+}
+
+fn main() {
+    let p = Point { x: 0, y: 7 };
+
+    match p {
+        Point { x, y: 0 } =&gt; println!("On the x axis at {x}"),
+        Point { x: 0, y } =&gt; println!("On the y axis at {y}"),
+        Point { x, y } =&gt; println!("On neither axis: ({x}, {y})"),
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+On the y axis at 7</code></pre>
+
+        <p>Порядок веток важен: <code>match</code> останавливается на первом совпадении. Точка <code>(0, 0)</code> подходит и под первую, и под вторую ветку, но сработает первая — <code>On the x axis at 0</code>.</p>
+
+        <h3>Деструктуризация перечислений</h3>
+        <p>Шаблон для варианта перечисления повторяет форму данных в этом варианте. Если вариант без данных, как <code>Quit</code>, его можно только сравнить целиком. Если вариант похож на структуру, поля перечисляются в фигурных скобках; если на кортеж — в круглых.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>enum Message {
+    Quit,
+    Move { x: i32, y: i32 },
+    Write(String),
+    ChangeColor(i32, i32, i32),
+}
+
+fn main() {
+    let msg = Message::ChangeColor(0, 160, 255);
+
+    match msg {
+        Message::Quit =&gt; {
+            println!("The Quit variant has no data to destructure.");
+        }
+        Message::Move { x, y } =&gt; {
+            println!("Move in the x direction {x} and in the y direction {y}");
+        }
+        Message::Write(text) =&gt; {
+            println!("Text message: {text}");
+        }
+        Message::ChangeColor(r, g, b) =&gt; {
+            println!("Change color to red {r}, green {g}, and blue {b}");
+        }
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Change color to red 0, green 160, and blue 255</code></pre>
+
+        <p>В варианте <code>ChangeColor</code> три поля, поэтому и в шаблоне три переменные. Для <code>Message::Move</code> используется та же сокращённая запись полей, что и для обычных структур.</p>
+
+        <h3>Вложенная деструктуризация, кортежи и массивы</h3>
+        <p>Шаблоны можно вкладывать друг в друга сколько угодно: структура внутри перечисления, кортеж внутри структуры, перечисление внутри кортежа. Следующий пример разбирает сообщение, внутри которого лежит ещё одно перечисление <code>Color</code>:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>enum Color {
+    Rgb(i32, i32, i32),
+    Hsv(i32, i32, i32),
+}
+
+enum Message {
+    Quit,
+    Move { x: i32, y: i32 },
+    Write(String),
+    ChangeColor(Color),
+}
+
+fn main() {
+    let msg = Message::ChangeColor(Color::Hsv(0, 160, 255));
+
+    match msg {
+        Message::ChangeColor(Color::Rgb(r, g, b)) =&gt; {
+            println!("Change color to red {r}, green {g}, and blue {b}");
+        }
+        Message::ChangeColor(Color::Hsv(h, s, v)) =&gt; {
+            println!("Change color to hue {h}, saturation {s}, value {v}");
+        }
+        _ =&gt; (),
+    }
+}</code></pre>
+
+        <p>Внешний шаблон <code>Message::ChangeColor(...)</code> проверяет вариант перечисления, а внутренний <code>Color::Hsv(...)</code> — что именно лежит внутри. Обе проверки выполняются за один шаг, в одной ветке.</p>
+
+        <p>Кортежи разбираются круглыми скобками, а массивы и срезы — квадратными. Для массива фиксированной длины можно перечислить все элементы, для среза — использовать <code>..</code>, чтобы взять начало и конец:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let (a, (b, c)) = ("внешний", (1, 2));
+    println!("{a}: {b}, {c}");
+
+    let [first, second, third, fourth] = [10, 20, 30, 40];
+    println!("{first} {second} {third} {fourth}");
+
+    let slice: &amp;[i32] = &amp;[1, 2, 3, 4, 5];
+    if let [head, .., tail] = slice {
+        println!("{head} ... {tail}");
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+внешний: 1, 2
+10 20 30 40
+1 ... 5</code></pre>
+
+        <p>В вложенных кортежах и структурах работает то же правило: структура шаблона должна совпадать со структурой значения. В примере выше <code>(a, (b, c))</code> соответствует кортежу из строки и пары чисел.</p>
+
+        <h3>Игнорирование значений: <code>_</code>, <code>_имя</code> и <code>..</code></h3>
+        <p>Иногда часть значения не нужна. Для этого есть несколько приёмов, и они различаются не только внешне, но и по смыслу.</p>
+
+        <p><strong>Одиночное подчёркивание <code>_</code></strong> — универсальный шаблон, который совпадает с любым значением, но ничего не привязывает и не перемещает. Его можно ставить и целиком вместо параметра функции, если параметр не используется:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn foo(_: i32, y: i32) {
+    println!("This code only uses the y parameter: {y}");
+}
+
+fn main() {
+    foo(3, 4);
+}</code></pre>
+
+        <p>Обычно лишний параметр просто убирают из сигнатуры, но иногда он нужен: например, при реализации трейта, где сигнатура задана, а тело метода этот аргумент не использует. <code>_</code> избавляет от предупреждения о неиспользуемом параметре.</p>
+
+        <p><code>_</code> можно вкладывать в другие шаблоны, чтобы игнорировать только часть значения. Здесь важно проверить, что оба значения имеют вариант <code>Some</code>, но сами числа внутри не нужны:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut setting_value = Some(5);
+    let new_setting_value = Some(10);
+
+    match (setting_value, new_setting_value) {
+        (Some(_), Some(_)) =&gt; {
+            println!("Can't overwrite an existing customized value");
+        }
+        _ =&gt; {
+            setting_value = new_setting_value;
+        }
+    }
+
+    println!("setting is {setting_value:?}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Can't overwrite an existing customized value
+setting is Some(5)</code></pre>
+
+        <p>Подчёркивания можно расставить и в нескольких позициях одного шаблона — например, взять первое, третье и пятое значения кортежа, проигнорировав второе и четвёртое:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let numbers = (2, 4, 8, 16, 32);
+
+    match numbers {
+        (first, _, third, _, fifth) =&gt; {
+            println!("Some numbers: {first}, {third}, {fifth}");
+        }
+    }
+}</code></pre>
+
+        <p><strong>Имя, начинающееся с подчёркивания</strong>, вроде <code>_x</code>, ведёт себя иначе: оно привязывает значение, но компилятор не ругается на неиспользуемую переменную. Это удобно при прототипировании:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let _x = 5;
+    let y = 10;
+}</code></pre>
+
+        <p>Здесь будет предупреждение о неиспользуемой <code>y</code>, но не о <code>_x</code>. Однако <code>_x</code> всё же связывает значение, и из-за этого может переместить владение:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — не скомпилируется"><code>fn main() {
+    let s = Some(String::from("Hello!"));
+
+    if let Some(_s) = s {
+        println!("found a string");
+    }
+
+    println!("{s:?}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling patterns v0.1.0 (/home/ynubo/project/patterns)
+error[E0382]: borrow of partially moved value: `s`
+ --&gt; src/main.rs:7:10
+  |
+5 |     if let Some(_s) = s {
+  |                  -- value partially moved here
+...
+7 |     println!("{s:?}");
+  |               ^ value borrowed here after partial move
+  |
+  = note: partial move occurs because value has type `String`, which does not implement the `Copy` trait
+
+For more information about this error, try `rustc --explain E0382`.
+error: could not compile `patterns` (bin "patterns") due to 1 previous error</code></pre>
+
+        <p>Замените <code>Some(_s)</code> на <code>Some(_)</code> — и код скомпилируется: <code>_</code> ничего не привязывает, поэтому <code>String</code> остаётся в <code>s</code>.</p>
+
+        <p><strong><code>..</code></strong> игнорирует не одно значение, а все оставшиеся части, которые не названы в шаблоне. Это короче, чем перечислять <code>y: _, z: _</code> для каждого поля. В структуре <code>..</code> ставят в конце списка полей:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    struct Point {
+        x: i32,
+        y: i32,
+        z: i32,
+    }
+
+    let origin = Point { x: 0, y: 0, z: 0 };
+
+    match origin {
+        Point { x, .. } =&gt; println!("x is {x}"),
+    }
+}</code></pre>
+
+        <p>В кортеже <code>..</code> может стоять между явно названными элементами: <code>(first, .., last)</code> возьмёт первый и последний, а всё в середине проигнорирует. Но использовать <code>..</code> дважды в одном шаблоне кортежа нельзя — компилятор не сможет однозначно определить, сколько элементов пропущено в каждом месте:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs — не скомпилируется"><code>fn main() {
+    let numbers = (2, 4, 8, 16, 32);
+
+    match numbers {
+        (.., second, ..) =&gt; {
+            println!("Some numbers: {second}");
+        }
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+   Compiling patterns v0.1.0 (/home/ynubo/project/patterns)
+error: `..` can only be used once per tuple pattern
+ --&gt; src/main.rs:5:22
+  |
+5 |         (.., second, ..) =&gt; {
+  |          --          ^^ can only be used once per tuple pattern
+  |          |
+  |          previously used here
+
+error: could not compile `patterns` (bin "patterns") due to 1 previous error</code></pre>
+
+        <div class="callout pitfall">
+          <p class="callout-title"><span class="ico" aria-hidden="true">🕳️</span> Ловушка: <code>_s</code> — это не то же самое, что <code>_</code></p>
+          <p>Шаблон <code>_s</code> создаёт настоящую переменную и забирает значение внутрь, а <code>_</code> не привязывает ничего. Для типов без <code>Copy</code>, например <code>String</code>, это разница между «значение осталось у меня» и «значение переместилось и стало недоступно». Если нужно лишь проверить вариант, используйте именно <code>_</code>.</p>
+        </div>
+
+        <div class="callout note">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📝</span> Заметьте: одно <code>..</code> на шаблон</p>
+          <p>Правило «не более одного <code>..</code>» относится к кортежам (и срезам). В структуре <code>..</code> и так может быть только один: он означает «все поля, которые я не перечислил».</p>
+        </div>
+
+        <h3><code>ref</code>, <code>ref mut</code> и match ergonomics</h3>
+        <p>Отдельный вопрос — как шаблон обходится со ссылками и заимствованием. Если сопоставлять шаблон с <code>&amp;Option&lt;String&gt;</code> или <code>&amp;mut Option&lt;String&gt;</code>, компилятор по умолчанию сам заимствует содержимое, а не перемещает его. Это называется <strong>match ergonomics</strong>: режим привязки (binding mode) автоматически становится <code>ref</code> или <code>ref mut</code> в зависимости от вида ссылки.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let opt = Some(String::from("привет"));
+
+    match &amp;opt {
+        Some(text) =&gt; println!("заимствовано: {text}"),
+        None =&gt; {}
+    }
+
+    println!("opt всё ещё наш: {opt:?}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+заимствовано: привет
+opt всё ещё наш: Some("привет")</code></pre>
+
+        <p>Обратите внимание: в шаблоне не написано ни <code>&amp;Some(text)</code>, ни <code>Some(ref text)</code>, но <code>text</code> имеет тип <code>&amp;String</code>, а <code>opt</code> остаётся доступной после <code>match</code>. Если сопоставлять с <code>&amp;mut opt</code>, переменная <code>text</code> получит тип <code>&amp;mut String</code>, и через неё можно менять содержимое.</p>
+
+        <p>Явные <code>ref</code> и <code>ref mut</code> делают заимствование явным. Они пригодятся, когда значение берётся по владению, но внутрь него нужно только заглянуть или что-то изменить:</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let mut value = Some(5);
+
+    match value {
+        Some(ref mut x) =&gt; *x += 1,
+        None =&gt; {}
+    }
+
+    println!("{value:?}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Some(6)</code></pre>
+
+        <p><code>ref mut x</code> заимствует число из <code>Some</code> изменяемо, поэтому <code>*x += 1</code> меняет значение прямо внутри <code>value</code>, не перемещая его. Аналогично <code>ref x</code> даёт неизменяемую ссылку <code>&amp;T</code>.</p>
+
+        <div class="callout warn">
+          <p class="callout-title"><span class="ico" aria-hidden="true">⚠️</span> Редакция 2024: <code>ref</code> внутри неявного заимствования запрещён</p>
+          <p>В редакции 2024 компилятор не разрешает явные <code>ref</code> и <code>ref mut</code> там, где шаблон уже неявно заимствует: например, <code>match &amp;opt { Some(ref text) =&gt; ... }</code> даст ошибку с предложением убрать <code>ref</code>. В коде редакций 2021 и раньше такая запись компилировалась, но была избыточной. Там, где заимствование и так явное (<code>match value { Some(ref mut x) =&gt; ... }</code>), <code>ref</code> и <code>ref mut</code> по-прежнему допустимы.</p>
+        </div>
+
+        <div class="callout terms">
+          <p class="callout-title"><span class="ico" aria-hidden="true">📚</span> Словарь: match ergonomics и режим привязки</p>
+          <p><strong>Match ergonomics</strong> — набор правил, по которым при сопоставлении со ссылкой <code>&amp;T</code> / <code>&amp;mut T</code> шаблон автоматически заимствует поля, а не перемещает их. <strong>Режим привязки</strong> (binding mode) — способ, которым переменная из шаблона получает значение: по владению (<code>move</code>), по неизменяемой ссылке (<code>ref</code>) или по изменяемой (<code>ref mut</code>). В редакции 2024 правила чуть изменились: <code>mut</code> в шаблоне больше не сбрасывает режим заимствования, а явные <code>ref</code> в неявно заимствующих шаблонах запрещены.</p>
+        </div>
+
+        <h3>Условия в ветках: match guards</h3>
+        <p><strong>Match guard</strong> — это дополнительное условие <code>if</code> после шаблона в ветке <code>match</code>. Ветка выбирается, только если совпал и шаблон, и условие. В отличие от шаблонов, это настоящее выражение, поэтому в нём можно сравнивать значения, вызывать функции и использовать внешние переменные.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let num = Some(4);
+
+    match num {
+        Some(x) if x % 2 == 0 =&gt; println!("The number {x} is even"),
+        Some(x) =&gt; println!("The number {x} is odd"),
+        None =&gt; (),
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+The number 4 is even</code></pre>
+
+        <p>Шаблон <code>Some(x)</code> совпадает с <code>Some(4)</code>, а затем условие <code>x % 2 == 0</code> проверяет чётность. Если бы в <code>num</code> лежало <code>Some(5)</code>, первая ветка не прошла бы по условию, и сработала бы вторая — без guard она покрывает любой <code>Some</code>.</p>
+
+        <p>Guard удобен и для сравнения с внешней переменной. В примере с затенением из начала раздела мы не могли проверить, равно ли содержимое <code>Some</code> внешней <code>y</code>, потому что шаблон <code>Some(y)</code> создавал новую переменную. Guard решает проблему: шаблон привязывает значение к <code>n</code>, а условие сравнивает его с внешней <code>y</code>.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = Some(5);
+    let y = 10;
+
+    match x {
+        Some(50) =&gt; println!("Got 50"),
+        Some(n) if n == y =&gt; println!("Matched, n = {n}"),
+        _ =&gt; println!("Default case, x = {x:?}"),
+    }
+
+    println!("at the end: x = {x:?}, y = {y}");
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Default case, x = Some(5)
+at the end: x = Some(5), y = 10</code></pre>
+
+        <p>Условие <code>if n == y</code> — не шаблон, оно не создаёт новых переменных, поэтому <code>y</code> здесь внешняя и равна <code>10</code>. Содержимое <code>Some(5)</code> с ней не совпадает, и выполняется ветка <code>_</code>.</p>
+
+        <p>Guard можно комбинировать с <code>|</code>. Важно помнить о приоритете: условие относится ко всему шаблону, а не только к последнему варианту, то есть <code>4 | 5 | 6 if y</code> читается как <code>(4 | 5 | 6) if y</code>, а не как <code>4 | 5 | (6 if y)</code>.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>fn main() {
+    let x = 4;
+    let y = false;
+
+    match x {
+        4 | 5 | 6 if y =&gt; println!("yes"),
+        _ =&gt; println!("no"),
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+no</code></pre>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Совет: guard не участвует в проверке полноты</p>
+          <p>Компилятор не анализирует условия guard, когда проверяет исчерпываемость <code>match</code>. Даже если вы написали <code>Some(x) if x &gt; 0</code> и думаете, что покрыли все положительные числа, ветка <code>Some(x) if x &lt;= 0</code> или запасная <code>_</code> всё равно понадобится. Guard есть только у <code>match</code> — в <code>if let</code> и <code>while let</code> его нет; там условие добавляют через <code>&amp;&amp;</code> или вложенный <code>if</code>.</p>
+        </div>
+
+        <h3><code>@</code>-привязки</h3>
+        <p>Оператор <code>@</code> (at) позволяет одновременно проверить значение шаблоном и сохранить его в переменную. Допустим, нужно узнать, что поле <code>id</code> попало в диапазон <code>3..=7</code>, и при этом напечатать само значение. Без <code>@</code> ветка с диапазоном не знает, какое конкретно число совпало.</p>
+
+        <pre data-lang="rust" data-title="src/main.rs"><code>enum Message {
+    Hello { id: i32 },
+}
+
+fn main() {
+    let msg = Message::Hello { id: 5 };
+
+    match msg {
+        Message::Hello { id: id @ 3..=7 } =&gt; {
+            println!("Found an id in range: {id}")
+        }
+        Message::Hello { id: 10..=12 } =&gt; {
+            println!("Found an id in another range")
+        }
+        Message::Hello { id } =&gt; println!("Found some other id: {id}"),
+    }
+}</code></pre>
+
+        <pre data-lang="console" data-title="терминал"><code>$ cargo run
+Found an id in range: 5</code></pre>
+
+        <p>Запись <code>id @ 3..=7</code> означает: «проверь, что значение лежит в диапазоне от 3 до 7, и если да, привяжи его к переменной <code>id</code>». Вторая ветка с <code>10..=12</code> значение не сохраняет — в её теле неизвестно, было там 10, 11 или 12. Третья ветка привязывает <code>id</code> без проверки, потому что это обычная сокращённая запись поля.</p>
+
+        <p>С <code>@</code> можно комбинировать не только диапазоны, но и любые шаблоны: <code>whole @ Some(1..=5)</code> сохранит всё значение <code>Option</code>, а <code>Some(n @ 1..=5)</code> — число внутри. Главное, чтобы привязка имела смысл: имя слева от <code>@</code> получает то же значение, на которое накладывается шаблон справа.</p>
+
+        <h3>Сводная таблица синтаксиса</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Синтаксис</th><th>Что делает</th><th>Пример</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Литерал</td><td>Совпадает только с равным значением</td><td><code>1</code>, <code>'a'</code>, <code>"ok"</code>, <code>true</code></td></tr>
+              <tr><td>Имя переменной</td><td>Неопровержимо привязывает любое значение; может затенять внешнюю переменную</td><td><code>x</code>, <code>Some(y)</code></td></tr>
+              <tr><td><code>_</code></td><td>Совпадает с чем угодно, ничего не привязывает и не перемещает</td><td><code>Some(_)</code>, <code>fn f(_: i32)</code></td></tr>
+              <tr><td><code>_имя</code></td><td>Привязывает значение, но не предупреждает о неиспользовании</td><td><code>let _guard = ...;</code></td></tr>
+              <tr><td><code>..</code></td><td>Игнорирует оставшиеся поля или элементы</td><td><code>Point { x, .. }</code>, <code>(first, .., last)</code></td></tr>
+              <tr><td><code>a | b</code></td><td>Совпадает, если подошёл хотя бы один из шаблонов</td><td><code>1 | 2 | 3</code></td></tr>
+              <tr><td><code>a..=b</code></td><td>Включающий диапазон (числа, <code>char</code>)</td><td><code>1..=5</code>, <code>'a'..='z'</code></td></tr>
+              <tr><td><code>(a, b)</code></td><td>Деструктурирует кортеж</td><td><code>let (x, y) = point;</code></td></tr>
+              <tr><td><code>[a, .., b]</code></td><td>Деструктурирует массив или срез</td><td><code>if let [head, .., tail] = slice</code></td></tr>
+              <tr><td><code>S { x, y }</code></td><td>Деструктурирует структуру (сокращённая запись полей)</td><td><code>Point { x, y }</code></td></tr>
+              <tr><td><code>E::V { x, .. }</code></td><td>Проверяет вариант перечисления и разбирает поля</td><td><code>Message::Move { x, .. }</code></td></tr>
+              <tr><td><code>E::V(a, b)</code></td><td>Проверяет кортежный вариант перечисления</td><td><code>Some(i)</code>, <code>Color::Rgb(r, g, b)</code></td></tr>
+              <tr><td><code>&amp;pat</code></td><td>Явно разыменовывает ссылку в шаблоне</td><td><code>&amp;(x, y)</code></td></tr>
+              <tr><td><code>ref</code>, <code>ref mut</code></td><td>Явно заимствует значение вместо перемещения</td><td><code>Some(ref mut x)</code></td></tr>
+              <tr><td><code>pat if cond</code></td><td>Match guard: дополнительное условие (только в <code>match</code>)</td><td><code>Some(x) if x % 2 == 0</code></td></tr>
+              <tr><td><code>name @ pat</code></td><td>Проверяет шаблон и сохраняет значение в переменную</td><td><code>id @ 3..=7</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <details class="quiz">
+          <summary>Что выведет пример с <code>let x = Some(5); let y = 10;</code> и ветками <code>Some(50)</code>, <code>Some(y)</code>, <code>_</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Сначала <code>Matched, y = 5</code>, затем <code>at the end: x = Some(5), y = 10</code>. В ветке <code>Some(y)</code> создаётся новая переменная <code>y</code>, которая затеняет внешнюю <code>y = 10</code> и получает значение <code>5</code>. После выхода из <code>match</code> снова видна внешняя <code>y</code>.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Почему код с <code>if let Some(_s) = s</code> и последующим <code>println!("{s:?}")</code> не компилируется, а с <code>Some(_)</code> — компилируется?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>_s</code> — настоящая переменная, она забирает <code>String</code> из <code>s</code> по владению, поэтому <code>s</code> оказывается частично перемещённой (<code>E0382: borrow of partially moved value</code>). Шаблон <code>_</code> ничего не привязывает, значение остаётся в <code>s</code>, и его можно печатать.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Какой тип получит <code>text</code> в <code>match &amp;opt { Some(text) =&gt; ... }</code>, где <code>opt: Option&lt;String&gt;</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p><code>text</code> получит тип <code>&amp;String</code>: благодаря match ergonomics шаблон, сопоставленный со ссылкой <code>&amp;Option&lt;String&gt;</code>, неявно заимствует содержимое. Если бы сопоставление шло с <code>&amp;mut opt</code>, <code>text</code> имел бы тип <code>&amp;mut String</code>. Исходный <code>opt</code> при этом остаётся доступен.</p>
+          </div>
+        </details>
+
+        <details class="quiz">
+          <summary>Зачем нужно <code>@</code>-привязывание в шаблоне <code>id @ 3..=7</code>?</summary>
+          <div class="quiz-body">
+            <p class="answer-label">Ответ</p>
+            <p>Оно одновременно проверяет, что значение попадает в диапазон <code>3..=7</code>, и сохраняет это значение в переменную <code>id</code>, чтобы использовать его в теле ветки. Без <code>@</code> ветка <code>3..=7</code> знает только факт попадания в диапазон, но не конкретное число.</p>
+          </div>
+        </details>
+
+        <!-- ============================================================ -->
+        <div class="keypoints">
+          <h2>Что запомнить</h2>
+          <ul>
+            <li><strong>Шаблон</strong> (pattern) описывает форму значения и при совпадении привязывает его части к переменным. Шаблоны работают в <code>match</code>, <code>if let</code>, <code>while let</code>, <code>let</code>, <code>let...else</code>, <code>for</code>, параметрах функций и замыканий.</li>
+            <li><strong>Неопровержимый</strong> шаблон совпадает всегда (<code>x</code>, <code>(a, b)</code>, <code>Point { x, y }</code>), <strong>опровержимый</strong> — не всегда (<code>Some(x)</code>, <code>Ok(v)</code>, <code>1..=5</code>). <code>let</code>, <code>for</code> и параметры функций требуют неопровержимых шаблонов.</li>
+            <li><code>match</code> обязан быть исчерпывающим, его ветки обычно опровержимые, а последняя может быть неопровержимой. <code>if let</code> полноту не проверяет. <code>let...else</code> принимает опровержимый шаблон, но его блок <code>else</code> обязан расходиться (<code>return</code>, <code>break</code>, <code>panic!</code>).</li>
+            <li>Опровержимый шаблон в <code>let</code> даёт <code>E0005: refutable pattern in local binding</code>, а неопровержимый в <code>let...else</code> — предупреждение <code>unreachable `else` clause</code>.</li>
+            <li>Литералы совпадают с конкретным значением; <code>|</code> объединяет несколько шаблонов; <code>..=</code> задаёт включающий диапазон (только числа и <code>char</code>). Именованная переменная в шаблоне затеняет внешнюю переменную с тем же именем.</li>
+            <li>Деструктуризация повторяет форму данных: <code>Point { x, y }</code> для структур, <code>Message::Move { x, y }</code> и <code>Some(i)</code> для вариантов перечислений, <code>(a, b)</code> для кортежей, <code>[a, .., b]</code> для массивов и срезов. Вложенность не ограничена.</li>
+            <li><code>_</code> совпадает с чем угодно и ничего не привязывает, <code>_имя</code> привязывает и может переместить значение, <code>..</code> игнорирует остаток (в кортеже — не более одного раза). <code>match</code> с несколькими <code>..</code> в кортеже не компилируется.</li>
+            <li>Match ergonomics автоматически заимствует содержимое при сопоставлении с <code>&amp;T</code> / <code>&amp;mut T</code>; явные <code>ref</code> и <code>ref mut</code> задают заимствование вручную, но в редакции 2024 внутри неявно заимствующих шаблонов запрещены.</li>
+            <li><strong>Match guard</strong> (<code>Some(x) if x % 2 == 0</code>) — дополнительное условие только для <code>match</code>, не влияющее на проверку полноты; применяется ко всему шаблону с <code>|</code>. <strong><code>@</code>-привязка</strong> (<code>id @ 3..=7</code>) одновременно проверяет значение и сохраняет его в переменную.</li>
+          </ul>
+        </div>
+
+        <div class="callout tip">
+          <p class="callout-title"><span class="ico" aria-hidden="true">💡</span> Куда дальше</p>
+          <p>Вы разобрались, где живут шаблоны, чем опровержимый шаблон отличается от неопровержимого и как читать любой шаблонный синтаксис — от <code>|</code> и <code>..=</code> до <code>@</code> и match guards. Следующая, двадцатая глава — <strong>«Продвинутые возможности»</strong>: небезопасный Rust (unsafe), небезопасные функции и трейты, сырые указатели, продвинутые трейты и типы, макросы и закономерности, которые связывают всё это воедино. Шаблоны там тоже пригодятся — например, при разборе аргументов в макросах.</p>
+        </div>
+      </article>
+
+      <nav class="chapter-nav" id="chapter-nav" aria-label="Соседние главы"></nav>
+      <p class="chapter-footnote">Переведено и адаптировано по оригиналу <a href="https://doc.rust-lang.org/book/ch19-00-patterns.html" target="_blank" rel="noopener">The Rust Programming Language, глава 19</a> (MIT / Apache-2.0).</p>
+    </main>
+
+    <footer class="site-footer">
+      <p>© <span data-year>2026</span> «Rust понятно» — неофициальный перевод и адаптация книги «The Rust Programming Language» (3-е издание).</p>
+      <p><a href="../index.html">Оглавление</a></p>
+    </footer>
+  </div>
+
+  <script src="../assets/toc-data.js"></script>
+  <script src="../assets/search-index.js"></script>
+  <script src="../assets/app.js"></script>
+</body>
+</html>

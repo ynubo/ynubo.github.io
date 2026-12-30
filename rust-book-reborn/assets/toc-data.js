@@ -184,57 +184,57 @@ window.BOOK_TOC = {
     {
       id: "16-concurrency", num: "16", title: "Многопоточность без страха", short: "Многопоточность",
       desc: "Потоки, каналы, разделяемая память и трейты Send и Sync.",
-      status: "planned", href: null,
+      status: "ready", href: "chapters/16-concurrency.html",
       sections: [
-        { id: null, title: "16.1. Потоки" },
-        { id: null, title: "16.2. Каналы" },
-        { id: null, title: "16.3. Общее состояние" },
-        { id: null, title: "16.4. Send и Sync" }
+        { id: "potoki", title: "16.1. Потоки" },
+        { id: "kanaly", title: "16.2. Каналы" },
+        { id: "obshee-sostoyanie", title: "16.3. Общее состояние" },
+        { id: "send-i-sync", title: "16.4. Send и Sync" }
       ]
     },
     {
       id: "17-async", num: "17", title: "Асинхронность: async и await", short: "Async/await",
       desc: "async, await, futures и streams: конкурентность без лишних потоков.",
-      status: "planned", href: null,
+      status: "ready", href: "chapters/17-async.html",
       sections: [
-        { id: null, title: "17.1. Futures и синтаксис async" },
-        { id: null, title: "17.2. Конкурентность с async" },
-        { id: null, title: "17.3. Несколько futures" },
-        { id: null, title: "17.4. Streams" },
-        { id: null, title: "17.5. Трейты для async" },
-        { id: null, title: "17.6. Futures, задачи и потоки" }
+        { id: "futures-i-async", title: "17.1. Futures и синтаксис async" },
+        { id: "konkurentnost-s-async", title: "17.2. Конкурентность с async" },
+        { id: "neskolko-futures", title: "17.3. Несколько futures" },
+        { id: "streams", title: "17.4. Streams" },
+        { id: "trejty-dlya-async", title: "17.5. Трейты для async" },
+        { id: "futures-zadachi-potoki", title: "17.6. Futures, задачи и потоки" }
       ]
     },
     {
       id: "18-oop", num: "18", title: "Объектно-ориентированные возможности", short: "ООП в Rust",
       desc: "Что общего у Rust с ООП: трейт-объекты и паттерны проектирования.",
-      status: "planned", href: null,
+      status: "ready", href: "chapters/18-oop.html",
       sections: [
-        { id: null, title: "18.1. Признаки ООП" },
-        { id: null, title: "18.2. Трейт-объекты" },
-        { id: null, title: "18.3. ООП-паттерны" }
+        { id: "priznaki-oop", title: "18.1. Признаки ООП" },
+        { id: "trejt-obekty", title: "18.2. Трейт-объекты" },
+        { id: "oop-patterny", title: "18.3. ООП-паттерны" }
       ]
     },
     {
       id: "19-patterns", num: "19", title: "Шаблоны и сопоставление с образцом", short: "Шаблоны",
       desc: "Все места, где работают шаблоны, и их синтаксис.",
-      status: "planned", href: null,
+      status: "ready", href: "chapters/19-patterns.html",
       sections: [
-        { id: null, title: "19.1. Где можно использовать шаблоны" },
-        { id: null, title: "19.2. Опровержимые и неопровержимые шаблоны" },
-        { id: null, title: "19.3. Синтаксис шаблонов" }
+        { id: "gde-shablony", title: "19.1. Где можно использовать шаблоны" },
+        { id: "operezhimye", title: "19.2. Опровержимые и неопровержимые шаблоны" },
+        { id: "sintaksis-shablonov", title: "19.3. Синтаксис шаблонов" }
       ]
     },
     {
       id: "20-advanced", num: "20", title: "Продвинутые возможности", short: "Продвинутое",
       desc: "unsafe, продвинутые трейты, типы, функции и макросы.",
-      status: "planned", href: null,
+      status: "ready", href: "chapters/20-advanced.html",
       sections: [
-        { id: null, title: "20.1. Unsafe Rust" },
-        { id: null, title: "20.2. Продвинутые трейты" },
-        { id: null, title: "20.3. Продвинутые типы" },
-        { id: null, title: "20.4. Функции и замыкания" },
-        { id: null, title: "20.5. Макросы" }
+        { id: "unsafe-rust", title: "20.1. Unsafe Rust" },
+        { id: "prodvinutye-trejty", title: "20.2. Продвинутые трейты" },
+        { id: "prodvinutye-tipy", title: "20.3. Продвинутые типы" },
+        { id: "funkcii-i-zamykaniya", title: "20.4. Функции и замыкания" },
+        { id: "makrosy", title: "20.5. Макросы" }
       ]
     },
     {
