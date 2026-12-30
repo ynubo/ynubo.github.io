@@ -100,11 +100,18 @@
   /* ---------- часы в шапке ---------- */
   const clock=$("[data-clock]");
   if(clock){
+    let clockTimer;
     const tick=()=>{
       const d=new Date(Date.now()+3*3600e3);
       clock.textContent=String(d.getUTCHours()).padStart(2,"0")+":"+String(d.getUTCMinutes()).padStart(2,"0")+" МСК";
     };
-    tick();setInterval(tick,20000);
+    const sync=()=>{
+      tick();
+      clearTimeout(clockTimer);
+      clockTimer=setTimeout(sync,60000-Date.now()%60000+50);
+    };
+    sync();
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden) sync();});
   }
 
   /* ---------- живая статистика ---------- */
