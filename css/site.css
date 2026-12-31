@@ -2,27 +2,17 @@
    крупный гротеск, бенто-сетка и лёгкий соцсетевый глянец. */
 
 :root{
-  --bg:#f3eee4;--panel:#fffdf7;--panel-2:#e9e2d5;
-  --fg:#131211;--muted:#6f6a61;
-  --rust:#d6410c;--rust-ink:#fff8f3;--rust-soft:#f7d9cb;
-  --line:rgba(19,18,17,.11);--line-strong:rgba(19,18,17,.26);
-  --shadow:0 22px 50px -38px rgba(19,18,17,.45);
-  --term:#151311;--term-fg:#f3eee4;
-  --f-display:"Unbounded",system-ui,sans-serif;
-  --f-body:"Onest",system-ui,-apple-system,sans-serif;
-  --f-mono:"JetBrains Mono",ui-monospace,monospace;
-  --head:64px;--max:1120px;--gutter:clamp(18px,4.5vw,44px);
-  --r:22px;--r-sm:14px;--ease:cubic-bezier(.2,.8,.2,1);--pop:cubic-bezier(.34,1.56,.64,1);
-  color-scheme:light;
-}
-
-[data-theme="dark"]{
   --bg:#0a0a0b;--panel:#151517;--panel-2:#1e1e22;
   --fg:#f4f1ea;--muted:#9d9aa3;
   --rust:#ff5a1f;--rust-ink:#160b06;--rust-soft:#3a1a0d;
   --line:rgba(244,241,234,.10);--line-strong:rgba(244,241,234,.24);
   --shadow:0 26px 60px -42px rgba(0,0,0,.75);
   --term:#0f0f11;--term-fg:#f4f1ea;
+  --f-display:"Unbounded",system-ui,sans-serif;
+  --f-body:"Onest",system-ui,-apple-system,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,monospace;
+  --head:64px;--max:1120px;--gutter:clamp(18px,4.5vw,44px);
+  --r:22px;--r-sm:14px;--ease:cubic-bezier(.2,.8,.2,1);--pop:cubic-bezier(.34,1.56,.64,1);
   color-scheme:dark;
 }
 
@@ -60,14 +50,6 @@ ul{padding:0;list-style:none}
   transition:color .2s,background-color .2s}
 .nav a:hover{color:var(--fg);background:var(--panel-2)}
 .nav a[aria-current="page"]{color:var(--bg);background:var(--fg);font-weight:600}
-.theme-btn{flex:none;width:38px;height:38px;display:grid;place-items:center;
-  border:1px solid var(--line-strong);border-radius:50%;background:var(--panel);
-  transition:background-color .2s,color .2s,transform .2s var(--pop)}
-.theme-btn:hover{background:var(--fg);color:var(--bg);transform:rotate(-12deg)}
-.th-ic{grid-area:1/1;transition:rotate .45s var(--ease),opacity .15s,scale .45s var(--ease)}
-[data-theme="light"] .th-sun,[data-theme="dark"] .th-moon{opacity:0;scale:.4}
-[data-theme="dark"] .th-sun{rotate:90deg}
-[data-theme="light"] .th-moon{rotate:-90deg}
 
 /* ---------- каркас ---------- */
 .shell{position:relative;width:min(var(--max),100%);margin:0 auto;padding:0 var(--gutter)}
@@ -406,8 +388,6 @@ body[data-page="about"] .page-head + .section{padding-top:24px}
 /* ---------- анимации ---------- */
 .reveal{opacity:0}
 .reveal.in{animation:rise .6s var(--ease) both;animation-delay:var(--d,0ms)}
-html.vt-theme::view-transition-old(root),
-html.vt-theme::view-transition-new(root){animation:none;mix-blend-mode:normal}
 
 @media(max-width:900px){
   .hero{grid-template-columns:1fr;padding-top:26px;gap:22px}
@@ -431,7 +411,6 @@ html.vt-theme::view-transition-new(root){animation:none;mix-blend-mode:normal}
   .mark small{display:none}
   .nav{gap:2px}
   .nav a{padding:7px 9px;font-size:11.5px}
-  .theme-btn{width:34px;height:34px}
   .name{font-size:clamp(56px,17.5vw,96px)}
   .lead{font-size:15px}
   .panel,.project{padding:18px;border-radius:18px}
@@ -448,7 +427,6 @@ html.vt-theme::view-transition-new(root){animation:none;mix-blend-mode:normal}
 @media(max-width:400px){
   .mark{font-size:15px}
   .nav a{padding:6px 7px;font-size:10.5px}
-  .theme-btn{width:31px;height:31px}
   .name{font-size:clamp(50px,18.5vw,82px)}
   .ava-actions{display:none}
 }

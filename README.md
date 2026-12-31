@@ -22,7 +22,7 @@ about/index.html      обо мне + приватность
 404.html              страница 404
 css/site.css          токены, типографика, карточки, адаптив
 js/layout.js          общий каркас: спрайт иконок, верхняя полоса
-js/site.js            тема, discord, копирование, реакции
+js/site.js            discord, копирование, реакции
 favicon.svg           иконка
 site.webmanifest      PWA-манифест
 robots.txt            robots

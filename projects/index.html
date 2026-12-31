@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="dark" data-title="проекты">
+<html lang="ru" data-title="проекты">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,7 @@
   <meta name="description" content="Проекты ynubo: статистика кода.">
   <meta name="author" content="ynubo">
   <meta name="theme-color" content="#0A0A0B">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://ynubo.github.io/projects/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="ynubo">
@@ -23,15 +23,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/site.css">
-  <script>
-    try{
-      var t=localStorage.getItem("theme");
-      if(!t) t=matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light";
-      document.documentElement.dataset.theme=t;
-      var m=document.querySelector('meta[name="theme-color"]');
-      if(m) m.content=t==="dark"?"#0A0A0B":"#F3EEE4";
-    }catch(e){}
-  </script>
 </head>
 <body data-page="projects">
   <main class="shell" id="main">

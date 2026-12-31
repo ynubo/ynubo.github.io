@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="dark" data-title="обо мне">
+<html lang="ru" data-title="обо мне">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -7,7 +7,7 @@
   <meta name="description" content="ynubo — junior Rust-разработчик в Noverplay, агент в боте Айрис. @airis_cm_bot, #агент3. Rust, ссылки и приватность.">
   <meta name="author" content="ynubo">
   <meta name="theme-color" content="#0A0A0B">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="dark">
   <link rel="canonical" href="https://ynubo.github.io/about/">
   <meta property="og:type" content="profile">
   <meta property="og:site_name" content="ynubo">
@@ -23,15 +23,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/css/site.css">
-  <script>
-    try{
-      var t=localStorage.getItem("theme");
-      if(!t) t=matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light";
-      document.documentElement.dataset.theme=t;
-      var m=document.querySelector('meta[name="theme-color"]');
-      if(m) m.content=t==="dark"?"#0A0A0B":"#F3EEE4";
-    }catch(e){}
-  </script>
 </head>
 <body data-page="about">
   <main class="shell" id="main">
@@ -159,7 +150,7 @@
       </div>
       <div class="panel">
         <div class="prose">
-          <p>Сайт не ставит cookies, не показывает рекламу и не собирает профиль. Выбранная тема хранится только в твоём браузере. Счётчика просмотров нет.</p>
+          <p>Сайт не ставит cookies, не показывает рекламу и не собирает профиль. Счётчика просмотров нет.</p>
           <p>Реакции на главной сохраняются только в твоём браузере (localStorage). Они не отправляются на сервер и никому не видны.</p>
           <p>Часы и живые цифры на главной считаются в браузере. Числа активности и аптайм сайта подтягиваются без cookies и без идентификаторов.</p>
           <p>Статус Discord берётся из публичного файла в ветке presence: видно только «в сети» и время последней проверки, когда я был онлайн. Историю сообщений, серверы и переписку это не открывает.</p>
